@@ -650,7 +650,7 @@ Write the artifact as an ordered list of "blocks" in one flow:
 - "text" blocks hold markdown in "md": a "## " heading per section, short paragraphs, "- " lists. Cite the cards it rests on as @id. Start with a one-paragraph summary.
 - "chart" blocks, only when the cards contain real numbers worth comparing. Never invent or estimate numbers. "chartKind" is bar, line or pie; "labels" are the categories; each entry in "series" has a "name" and one number per label in "values". Put a one-line "caption" saying where the numbers come from (@id).
 - "image" blocks place an image from the list above by "imageCardId", with a short "caption". Only use ids from that list.
-Use 4 to 10 blocks. "title" names the artifact; "description" says in one sentence what it is and who it is for. "relatedCardIds" are the cards it draws on most.`;
+Use 4 to 10 blocks. "title" names the artifact; "description" says in one sentence what it is and who it is for. "roleTypes" are 1 or 2 role types that fit what the artifact is (for example decision-rationale for a decision record, status-update for an update, evidence for a findings write-up). "relatedCardIds" are the cards it draws on most.`;
   const res = await gemini<any>(
     prompt,
     {
@@ -685,10 +685,26 @@ Use 4 to 10 blocks. "title" names the artifact; "description" says in one senten
             required: ['type'],
           },
         },
+        roleTypes: {
+          type: 'array',
+          items: { type: 'string', enum: [...ROLE_IDS] },
+        },
         relatedCardIds: { type: 'array', items: { type: 'integer' } },
       },
-      required: ['title', 'description', 'blocks', 'relatedCardIds'],
-      propertyOrdering: ['title', 'description', 'blocks', 'relatedCardIds'],
+      required: [
+        'title',
+        'description',
+        'blocks',
+        'roleTypes',
+        'relatedCardIds',
+      ],
+      propertyOrdering: [
+        'title',
+        'description',
+        'blocks',
+        'roleTypes',
+        'relatedCardIds',
+      ],
     },
     0.4,
     'artifact',
@@ -723,6 +739,11 @@ Use 4 to 10 blocks. "title" names the artifact; "description" says in one senten
     title: String(res?.title ?? ''),
     description: String(res?.description ?? ''),
     blocks,
+    roleTypes: (Array.isArray(res?.roleTypes) ? res.roleTypes : [])
+      .filter((r: unknown) =>
+        (ROLE_IDS as readonly string[]).includes(String(r)),
+      )
+      .slice(0, 2),
     relatedCardIds: Array.isArray(res?.relatedCardIds)
       ? res.relatedCardIds.filter(Number.isInteger)
       : [],
