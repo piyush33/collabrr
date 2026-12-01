@@ -10,7 +10,7 @@ export declare class SpaceTopicService implements OnModuleInit, OnModuleDestroy 
     onModuleInit(): void;
     onModuleDestroy(): void;
     fingerprint(layerId: number): Promise<string | null>;
-    fromSummary(layerId: number, topic: unknown, tagline: unknown): Promise<void>;
     sweep(): Promise<void>;
+    private fromSummaries;
     private refresh;
 }

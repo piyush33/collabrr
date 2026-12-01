@@ -3,7 +3,6 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LayerSummary } from './layer-summary.entity';
-import { SpaceTopicService } from './space-topic.service';
 import { HomefeedService } from './homefeed.service';
 
 const SIGNATURE_RE = /^[a-f0-9]{64}$/;
@@ -17,7 +16,6 @@ export class LayerSummaryService {
     @InjectRepository(LayerSummary)
     private readonly repo: Repository<LayerSummary>,
     private readonly homefeedService: HomefeedService,
-    private readonly topics: SpaceTopicService,
   ) {}
 
   private assertSignature(signature: unknown): string {
@@ -72,10 +70,6 @@ export class LayerSummaryService {
       },
       { conflictPaths: ['layer', 'signature'] },
     );
-
-    // A summary names the space: its topic becomes the space's topic.
-    const { topic, tagline } = summary as { topic?: unknown; tagline?: unknown };
-    await this.topics.fromSummary(layerId, topic, tagline).catch(() => {});
 
     // Keep only the most recent rows for this layer. Plain SQL: TypeORM's
     // find() with a relation filter + skip wraps the query in a DISTINCT

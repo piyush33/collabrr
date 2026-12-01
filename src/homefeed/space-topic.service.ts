@@ -2,18 +2,17 @@
 //
 // Every space keeps a topic and a one-line tagline on its row, so lists like
 // Explore can say what each space is about without generating anything per
-// viewer. The topic follows the space:
+// viewer. Topics only change on a timed sweep (never when a card or summary
+// is saved), so they stay put between sweeps. Each sweep:
 //
-// - A saved space summary (the space page's AI header) is the source of
-//   truth: its topic and tagline are written here as soon as it is saved.
-// - In between, a background sweep notices spaces whose cards changed (a
-//   fingerprint of card ids, titles, descriptions and phases) and asks the
-//   AI for a fresh topic, anchored on the current one so names stay stable
-//   unless the subject has really moved.
+// 1. Summary first: a space with a saved AI summary takes that summary's
+//    topic and tagline exactly (the newest saved one).
+// 2. Otherwise a fresh AI topic: generated for spaces without one, and
+//    regenerated once it is older than the topic lifetime and the cards
+//    have changed since (fingerprint of ids, titles, descriptions, phases).
 //
-// Only cards the whole org can see feed the topic, so it never leaks what's
-// on private or restricted cards. Several app instances can run the sweep:
-// each space is claimed with an atomic update before generating.
+// Only cards the whole org can see feed a generated topic. Several app
+// instances can run the sweep: each space is claimed atomically first.
 import {
   Injectable,
   Logger,
@@ -24,14 +23,16 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { geminiConfig, geminiJson } from './ai/gemini';
 
-const SWEEP_EVERY_MS = 45_000;
-const FIRST_SWEEP_MS = 15_000;
-/** Spaces refreshed per sweep (one AI call each). */
-const PER_SWEEP = 4;
-/** Wait this long after a space's last change, so a burst of cards is one refresh. */
-const SETTLE_SECONDS = 20;
-/** At most one refresh per space this often. */
-const MIN_GAP_SECONDS = 120;
+const num = (v: string | undefined, d: number) =>
+  Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d;
+/** How often the sweep runs (SPACE_TOPIC_SWEEP_MINUTES, default 10). */
+const SWEEP_EVERY_MS =
+  num(process.env.SPACE_TOPIC_SWEEP_MINUTES, 10) * 60_000;
+const FIRST_SWEEP_MS = 30_000;
+/** A generated topic stays at least this long (SPACE_TOPIC_TTL_HOURS, default 24). */
+const TTL_SECONDS = num(process.env.SPACE_TOPIC_TTL_HOURS, 24) * 3600;
+/** Spaces given a generated topic per sweep (one AI call each). */
+const PER_SWEEP = 8;
 /** A claim older than this is considered abandoned. */
 const CLAIM_SECONDS = 180;
 const MAX_CARDS = 40;
@@ -103,46 +104,31 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
     return row?.sig ?? null;
   }
 
-  /**
-   * A space summary was saved: its topic becomes the space's topic, current
-   * as of the cards right now.
-   */
-  async fromSummary(layerId: number, topic: unknown, tagline: unknown) {
-    const t = cleanTopic(topic);
-    if (!t) return;
-    const sig = await this.fingerprint(layerId);
-    await this.db.query(
-      `UPDATE linked_card_layer
-       SET topic = $2, tagline = $3, "topicSource" = 'summary',
-           "topicSig" = COALESCE($4, "topicSig"), "topicAt" = now()
-       WHERE id = $1`,
-      [layerId, t, clip(tagline, 240) || null, sig],
-    );
-  }
-
-  /** Refresh the topics of spaces whose cards changed. */
+  /** One sweep: summary topics first, then generated ones. */
   async sweep() {
     if (this.sweeping) return;
-    const { apiKey, model } = geminiConfig();
-    if (!apiKey) return;
     this.sweeping = true;
     try {
-      const stale: { id: number; sig: string }[] = await this.db.query(
+      await this.fromSummaries();
+      const { apiKey, model } = geminiConfig();
+      if (!apiKey) return;
+      const due: { id: number; sig: string }[] = await this.db.query(
         `SELECT l.id, c.sig FROM linked_card_layer l
          JOIN (
-           SELECT h."layerId" AS id, ${FINGERPRINT} AS sig, MAX(h."createdAt") AS last
+           SELECT h."layerId" AS id, ${FINGERPRINT} AS sig
            FROM homefeed h WHERE h."layerId" IS NOT NULL AND ${PUBLIC_CARD}
            GROUP BY h."layerId"
          ) c ON c.id = l.id
-         WHERE l."topicSig" IS DISTINCT FROM c.sig
-           AND c.last < now() - make_interval(secs => $1)
-           AND (l."topicAt" IS NULL OR l."topicAt" < now() - make_interval(secs => $2))
-           AND (l."topicClaimAt" IS NULL OR l."topicClaimAt" < now() - make_interval(secs => $3))
-         ORDER BY l.topic IS NOT NULL, c.last DESC
-         LIMIT $4`,
-        [SETTLE_SECONDS, MIN_GAP_SECONDS, CLAIM_SECONDS, PER_SWEEP],
+         WHERE l."topicSource" IS DISTINCT FROM 'summary'
+           AND (l.topic IS NULL OR (
+             l."topicSig" IS DISTINCT FROM c.sig
+             AND (l."topicAt" IS NULL OR l."topicAt" < now() - make_interval(secs => $1))))
+           AND (l."topicClaimAt" IS NULL OR l."topicClaimAt" < now() - make_interval(secs => $2))
+         ORDER BY l.topic IS NOT NULL, l."topicAt" ASC NULLS FIRST
+         LIMIT $3`,
+        [TTL_SECONDS, CLAIM_SECONDS, PER_SWEEP],
       );
-      for (const s of stale) {
+      for (const s of due) {
         try {
           await this.refresh(s.id, s.sig, apiKey, model);
         } catch (e) {
@@ -154,6 +140,31 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.sweeping = false;
     }
+  }
+
+  /**
+   * Spaces with a saved summary take its topic and tagline exactly: the
+   * newest summary that has a topic. Only rows that differ are written.
+   */
+  private async fromSummaries() {
+    await this.db.query(
+      `UPDATE linked_card_layer l
+       SET topic = s.topic, tagline = s.tagline, "topicSource" = 'summary',
+           "topicSig" = NULL, "topicAt" = now()
+       FROM (
+         SELECT DISTINCT ON (ls."layerId") ls."layerId" AS id,
+           left(btrim(ls.summary->>'topic'), 120) AS topic,
+           NULLIF(left(btrim(COALESCE(ls.summary->>'tagline', '')), 240), '') AS tagline
+         FROM layer_summary ls
+         WHERE btrim(COALESCE(ls.summary->>'topic', '')) <> ''
+           AND lower(btrim(ls.summary->>'topic')) NOT IN ('untitled', 'untitled space')
+         ORDER BY ls."layerId", ls."updatedAt" DESC
+       ) s
+       WHERE l.id = s.id
+         AND (l.topic IS DISTINCT FROM s.topic
+           OR l.tagline IS DISTINCT FROM s.tagline
+           OR l."topicSource" IS DISTINCT FROM 'summary')`,
+    );
   }
 
   private async refresh(
@@ -173,11 +184,6 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
     if (!ok) return;
 
     try {
-      const [layer]: { topic: string | null; tagline: string | null }[] =
-        await this.db.query(
-          `SELECT topic, tagline FROM linked_card_layer WHERE id = $1`,
-          [layerId],
-        );
       // The first cards set the subject; the newest show where it's going.
       const cards: {
         id: number;
@@ -206,12 +212,6 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
         )
         .join('\n');
       const category = cards.find((c) => c.category)?.category;
-      const anchor = layer?.topic
-        ? `\nThe space is currently titled "${layer.topic}"${
-            layer.tagline ? ` ("${layer.tagline}")` : ''
-          }. Keep that title (and tagline) unless the cards now clearly point to a different or broader subject; prefer small refinements over renaming.`
-        : '';
-
       const out = await geminiJson<{ topic?: string; tagline?: string }>({
         apiKey,
         model,
@@ -222,7 +222,7 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
         prompt: `You name collaborative workspaces ("spaces") so people browsing can tell at a glance what each one is about.${
           category ? ` The space is in the "${category}" category.` : ''
         }
-Name the subject the cards are working on, not the process (avoid words like "Discussion", "Brainstorm", "Notes"). Use the cards' own terms.${anchor}
+Name the subject the cards are working on, not the process (avoid words like "Discussion", "Brainstorm", "Notes"). Use the cards' own terms.
 
 Cards (${cards.length}${cards.length >= MAX_CARDS ? ', first and newest' : ''}):
 ${lines}`,
@@ -231,9 +231,10 @@ ${lines}`,
       const topic = cleanTopic(out.topic);
       if (!topic) return;
       await this.db.query(
+        // A summary saved meanwhile wins; leave its topic alone.
         `UPDATE linked_card_layer
          SET topic = $2, tagline = $3, "topicSource" = 'auto', "topicSig" = $4, "topicAt" = now()
-         WHERE id = $1`,
+         WHERE id = $1 AND "topicSource" IS DISTINCT FROM 'summary'`,
         [layerId, topic, clip(out.tagline, 240) || null, sig],
       );
     } finally {
