@@ -22,8 +22,8 @@ const PHASE_NAMES: Record<string, string> = {
   'hypothesis-options': 'Hypothesis / Options',
   'specs-solutioning': 'Specs / Solutioning',
   decision: 'Decision',
+  artifact: 'Artifact',
   'task-execution': 'Task / Execution',
-  'documentation-narrative': 'Documentation / Narrative',
   'retro-learning': 'Retro / Learning',
 };
 const PHASE_IDS = Object.keys(PHASE_NAMES);

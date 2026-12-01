@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RoleType = exports.Phase = void 0;
+exports.livePhase = exports.RoleType = exports.Phase = void 0;
 var Phase;
 (function (Phase) {
     Phase["BACKLOG"] = "backlog";
@@ -33,4 +33,6 @@ var RoleType;
     RoleType["DEPENDENCY"] = "dependency";
     RoleType["STATUS_UPDATE"] = "status-update";
 })(RoleType || (exports.RoleType = RoleType = {}));
+const livePhase = (p) => p === Phase.DOCUMENTATION_NARR ? Phase.ARTIFACT : (p ?? null);
+exports.livePhase = livePhase;
 //# sourceMappingURL=content-metadata.enum.js.map

@@ -1,4 +1,6 @@
-export declare const PHASE_GUIDE = "\"phase\" places the card in the team's workflow by what the card itself does, not by the cards it links to:\n- seed-initial-discuss: a new question, raw idea or problem framing\n- discovery-brainstorm: research, evidence, user insight, exploring possibilities\n- hypothesis-options: a claim, counter-claim, option or proposal to test\n- specs-solutioning: how to build it, requirements, design or technical detail\n- decision: only when it settles a choice between options, with the reasoning\n- task-execution: a concrete task, blocker or status of work in progress\n- documentation-narrative: a write-up of what was decided or built\n- retro-learning: what went well or badly, lessons after the fact\n- backlog: parked for later\nMost new thinking belongs in seed, discovery, hypothesis or specs; use decision rarely.";
+export { PHASE_IDS };
+declare const PHASE_IDS: string[];
+export declare const PHASE_GUIDE = "\"phase\" places the card in the team's workflow by what the card itself does, not by the cards it links to:\n- seed-initial-discuss: a new question, raw idea or problem framing\n- discovery-brainstorm: research, evidence, user insight, exploring possibilities\n- hypothesis-options: a claim, counter-claim, option or proposal to test\n- specs-solutioning: how to build it, requirements, design or technical detail\n- decision: only when it settles a choice between options, with the reasoning\n- task-execution: a concrete task, blocker or status of work in progress\n- artifact: a document made from the space (a brief, report, decision record or write-up of what was decided or built), often with charts or images\n- retro-learning: what went well or badly, lessons after the fact\n- backlog: parked for later\nMost new thinking belongs in seed, discovery, hypothesis or specs; use decision rarely.";
 export type CardIn = {
     id: number;
     title?: string;
@@ -8,6 +10,10 @@ export type CardIn = {
     phase?: string;
     roleTypes?: string[];
 };
+export declare const clip: (s: unknown, n?: number) => string;
+export declare const cardLines: (cards: CardIn[]) => string;
+export declare function gemini<T>(prompt: string, schema: object, temperature?: number, tag?: string): Promise<T>;
+export declare const VOICE = "Write like a sharp colleague on a distributed product team: plain, specific, no hype, no filler.\nReference cards as @<id> only when you mean that exact card. Never invent facts, numbers or card ids that are not in the cards.";
 export type Msg = {
     role: 'user' | 'ai';
     text: string;
@@ -16,6 +22,7 @@ export type RefCard = CardIn & {
     category?: string;
     spaceId?: number | null;
 };
+export declare const transcript: (messages: Msg[]) => string;
 export declare function chatCard(body: {
     category?: string;
     cards: CardIn[];

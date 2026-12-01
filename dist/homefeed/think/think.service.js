@@ -22,6 +22,7 @@ const gemini_1 = require("../ai/gemini");
 const think_entities_1 = require("./think.entities");
 const converge_service_1 = require("./converge.service");
 const think_prompts_1 = require("./think-prompts");
+const compose_1 = require("./compose");
 const STALE_MS = 3 * 60 * 1000;
 const KEEP_MS = 24 * 3600 * 1000;
 const KINDS = [
@@ -33,6 +34,7 @@ const KINDS = [
     'call-outcome',
     'converge-read',
     'artifact-draft',
+    'compose',
 ];
 const LAYER_KINDS = [
     'chat-card',
@@ -73,13 +75,13 @@ let ThinkService = class ThinkService {
             result: null,
             error: null,
         });
-        void this.run(task.id, kind, layerId, body);
+        void this.run(task.id, kind, layerId, body, orgId, username);
         void this.tasks
             .delete({ updatedAt: (0, typeorm_2.LessThan)(new Date(Date.now() - KEEP_MS)) })
             .catch(() => undefined);
         return { id: task.id, status: 'pending' };
     }
-    async run(id, kind, layerId, body) {
+    async run(id, kind, layerId, body, orgId, username) {
         try {
             let result;
             switch (kind) {
@@ -105,6 +107,24 @@ let ThinkService = class ThinkService {
                     break;
                 case 'artifact-draft':
                     result = await (0, think_prompts_1.artifactDraft)(body);
+                    break;
+                case 'compose':
+                    if (layerId != null && !body.cards.length) {
+                        const rows = await this.homefeed.getLayerFeed(orgId, username, layerId, 200);
+                        body.cards = rows.map((r) => ({
+                            id: r.id,
+                            title: r.title,
+                            description: r.description,
+                            text: r.text,
+                            username: r.username,
+                            phase: r.phase ?? undefined,
+                            roleTypes: r.roleTypes ?? [],
+                        }));
+                        body.images = rows
+                            .filter((r) => /^https:\/\//i.test(r.image ?? ''))
+                            .map((r) => ({ id: r.id, url: r.image, title: r.title }));
+                    }
+                    result = await (0, compose_1.compose)(body);
                     break;
                 case 'converge-read': {
                     const mode = body.mode === 'fresh' ? 'fresh' : 'update';

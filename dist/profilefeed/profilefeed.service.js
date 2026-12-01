@@ -25,6 +25,7 @@ const linked_card_layer_entity_1 = require("../homefeed/linked-card-layer.entity
 const layer_member_entity_1 = require("../homefeed/layer-member.entity");
 const organization_member_entity_2 = require("../organization/organization-member.entity");
 const homefeed_entity_1 = require("../homefeed/homefeed.entity");
+const content_metadata_enum_1 = require("../common/enums/content-metadata.enum");
 const FEED_RELATION_MAP = {
     created: 'userCreated',
     liked: 'userLiked',
@@ -219,7 +220,7 @@ let ProfileFeedService = class ProfileFeedService {
                 username: dto.username ?? username,
                 organization: org,
                 userCreated: user,
-                phase: dto.phase ?? null,
+                phase: (0, content_metadata_enum_1.livePhase)(dto.phase),
                 roleTypes: dto.roleTypes ?? [],
             });
             if (dto.homefeedItemId) {
@@ -309,6 +310,8 @@ let ProfileFeedService = class ProfileFeedService {
             throw new common_1.NotFoundException('ProfileFeed item not found');
         if ('blocks' in patch)
             patch = { ...patch, blocks: (0, blocks_1.normalizeBlocks)(patch.blocks) };
+        if ('phase' in patch)
+            patch = { ...patch, phase: (0, content_metadata_enum_1.livePhase)(patch.phase) };
         Object.assign(existing, patch);
         const saved = await this.profileFeedRepository.save(existing);
         return this.toDto(saved);

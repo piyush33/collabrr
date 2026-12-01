@@ -6,6 +6,8 @@ export enum Phase {
   SPECS_SOLUTIONING = 'specs-solutioning',
   DECISION = 'decision',
   TASK_EXECUTION = 'task-execution',
+  // Retired Dec 2026: these cards became artifacts. Kept because Postgres
+  // can't drop an enum value; livePhase() maps it on write.
   DOCUMENTATION_NARR = 'documentation-narrative',
   RETRO_LEARNING = 'retro-learning',
   // Added Dec 2026. Postgres enums only grow at the end, and the value must
@@ -31,3 +33,7 @@ export enum RoleType {
   DEPENDENCY = 'dependency',
   STATUS_UPDATE = 'status-update',
 }
+
+/** Phase to store for an incoming phase: retired phases map to their successor. */
+export const livePhase = (p?: Phase | null): Phase | null =>
+  p === Phase.DOCUMENTATION_NARR ? Phase.ARTIFACT : (p ?? null);

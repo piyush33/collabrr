@@ -28,3 +28,4 @@ export declare enum RoleType {
     DEPENDENCY = "dependency",
     STATUS_UPDATE = "status-update"
 }
+export declare const livePhase: (p?: Phase | null) => Phase | null;

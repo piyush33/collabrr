@@ -1,8 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.geminiConfig = exports.AiError = void 0;
+exports.imageConfig = exports.geminiConfig = exports.AiError = void 0;
 exports.geminiJson = geminiJson;
 exports.geminiText = geminiText;
+exports.geminiImage = geminiImage;
+exports.uploadImage = uploadImage;
 class AiError extends Error {
 }
 exports.AiError = AiError;
@@ -103,5 +105,69 @@ async function geminiText(opts) {
         }
     }
     return { reply, sources: sources.slice(0, 8) };
+}
+const imageConfig = () => ({
+    model: process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image',
+    uploadUrl: process.env.IMAGE_UPLOAD_URL ||
+        'https://d3kv9nj5wp3sq6.cloudfront.net/uploads/feed-item',
+});
+exports.imageConfig = imageConfig;
+async function geminiImage(opts) {
+    let res;
+    try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': opts.apiKey,
+            },
+            body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
+                generationConfig: {
+                    responseModalities: ['IMAGE'],
+                    ...(opts.aspectRatio && {
+                        imageConfig: { aspectRatio: opts.aspectRatio },
+                    }),
+                },
+            }),
+            signal: AbortSignal.timeout(90_000),
+        });
+    }
+    catch (e) {
+        console.error(`[${opts.tag}] image network error`, e);
+        throw new AiError('Could not reach the image service.');
+    }
+    if (!res.ok) {
+        const detail = await res.text().catch(() => '');
+        console.error(`[${opts.tag}] image error`, res.status, detail.slice(0, 500));
+        throw new AiError(`Image service error (${res.status}).`);
+    }
+    const json = await res.json().catch(() => null);
+    const part = (json?.candidates?.[0]?.content?.parts ?? []).find((p) => p?.inlineData?.data);
+    if (!part)
+        throw new AiError('The image service returned no image.');
+    return {
+        data: Buffer.from(part.inlineData.data, 'base64'),
+        mime: String(part.inlineData.mimeType || 'image/png'),
+    };
+}
+async function uploadImage(data, mime, uploadUrl) {
+    const ext = mime.includes('png')
+        ? 'png'
+        : mime.includes('webp')
+            ? 'webp'
+            : 'jpg';
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(data)], { type: mime }), `ai-image-${Date.now()}.${ext}`);
+    const res = await fetch(uploadUrl, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(60_000),
+    }).catch(() => null);
+    const json = res?.ok ? await res.json().catch(() => null) : null;
+    const url = String(json?.imageUrl ?? '');
+    if (!/^https:\/\//i.test(url))
+        throw new AiError("Couldn't store the generated image.");
+    return url;
 }
 //# sourceMappingURL=gemini.js.map

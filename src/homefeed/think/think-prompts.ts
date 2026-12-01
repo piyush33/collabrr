@@ -13,16 +13,18 @@ import {
 import { ROLE_IDS } from '../ai/ai-prompts';
 import { normalizeBlocks } from '../blocks';
 
-// Mirrors PHASES in the frontend's lib/phases.ts.
-const PHASE_IDS = [
+// Mirrors PHASES in the frontend's lib/phases.ts. 'documentation-narrative'
+// is retired (its cards became artifacts) but stays in the DB enum.
+export { PHASE_IDS };
+const PHASE_IDS: string[] = [
   'backlog',
   'seed-initial-discuss',
   'discovery-brainstorm',
   'hypothesis-options',
   'specs-solutioning',
   'decision',
+  'artifact',
   'task-execution',
-  'documentation-narrative',
   'retro-learning',
 ];
 
@@ -35,7 +37,7 @@ export const PHASE_GUIDE = `"phase" places the card in the team's workflow by wh
 - specs-solutioning: how to build it, requirements, design or technical detail
 - decision: only when it settles a choice between options, with the reasoning
 - task-execution: a concrete task, blocker or status of work in progress
-- documentation-narrative: a write-up of what was decided or built
+- artifact: a document made from the space (a brief, report, decision record or write-up of what was decided or built), often with charts or images
 - retro-learning: what went well or badly, lessons after the fact
 - backlog: parked for later
 Most new thinking belongs in seed, discovery, hypothesis or specs; use decision rarely.`;
@@ -52,14 +54,14 @@ export type CardIn = {
   roleTypes?: string[];
 };
 
-const clip = (s: unknown, n = MAX_FIELD) => {
+export const clip = (s: unknown, n = MAX_FIELD) => {
   const t = String(s ?? '')
     .replace(/\s+/g, ' ')
     .trim();
   return t.length > n ? `${t.slice(0, n)}…` : t;
 };
 
-const cardLines = (cards: CardIn[]) =>
+export const cardLines = (cards: CardIn[]) =>
   cards
     .slice(0, MAX_CARDS)
     .map((c) => {
@@ -72,7 +74,7 @@ const cardLines = (cards: CardIn[]) =>
     .join('\n');
 
 // Gemini calls, with the key and model from the environment.
-async function gemini<T>(
+export async function gemini<T>(
   prompt: string,
   schema: object,
   temperature = 0.4,
@@ -128,7 +130,7 @@ const SUGGESTION_SCHEMA = {
   ],
 };
 
-const VOICE = `Write like a sharp colleague on a distributed product team: plain, specific, no hype, no filler.
+export const VOICE = `Write like a sharp colleague on a distributed product team: plain, specific, no hype, no filler.
 Reference cards as @<id> only when you mean that exact card. Never invent facts, numbers or card ids that are not in the cards.`;
 
 // ---- kinds ------------------------------------------------------------------
@@ -153,7 +155,7 @@ const refBlock = (refs?: RefCard[]) =>
         )
         .join('\n')}\n`
     : '';
-const transcript = (messages: Msg[]) =>
+export const transcript = (messages: Msg[]) =>
   messages
     .slice(-12)
     .map((m) => `${m.role === 'user' ? 'Person' : 'AI'}: ${clip(m.text, 800)}`)
