@@ -203,7 +203,30 @@ let ProfileFeedService = class ProfileFeedService {
         const filtered = await this.filterByLayerLock(orgId, viewer.id, items, viewerMem.role === organization_member_entity_2.OrgRole.GUEST
             ? { viewerIsGuest: true }
             : { authorUsername: viewerUsername });
-        return filtered.map((i) => this.toDto(i));
+        const spaces = await this.spacesByKey(orgId, filtered);
+        return filtered.map((i) => ({
+            ...this.toDto(i),
+            space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
+        }));
+    }
+    async spacesByKey(orgId, items) {
+        const keys = [
+            ...new Set(items.map((i) => i.layerKey).filter((k) => k != null)),
+        ];
+        const out = new Map();
+        if (!keys.length)
+            return out;
+        const layers = await this.layerRepo.find({
+            where: { organization: { id: orgId }, key: (0, typeorm_2.In)(keys) },
+            select: { id: true, key: true, topic: true, tagline: true },
+        });
+        for (const l of layers)
+            out.set(l.key, {
+                layerId: l.id,
+                topic: l.topic ?? null,
+                tagline: l.tagline ?? null,
+            });
+        return out;
     }
     async create(orgId, username, dto, feedType) {
         this.assertValidFeedType(feedType);
