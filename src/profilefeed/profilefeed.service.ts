@@ -245,7 +245,36 @@ export class ProfileFeedService {
         : { authorUsername: viewerUsername },
     );
 
-    return filtered.map((i) => this.toDto(i));
+    const spaces = await this.spacesByKey(orgId, filtered);
+    return filtered.map((i) => ({
+      ...this.toDto(i),
+      space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
+    }));
+  }
+
+  /** Each item's space (by layer key) with its topic, for labels. */
+  private async spacesByKey(orgId: number, items: ProfileFeedItem[]) {
+    const keys = [
+      ...new Set(
+        items.map((i) => i.layerKey).filter((k): k is number => k != null),
+      ),
+    ];
+    const out = new Map<
+      number,
+      { layerId: number; topic: string | null; tagline: string | null }
+    >();
+    if (!keys.length) return out;
+    const layers = await this.layerRepo.find({
+      where: { organization: { id: orgId }, key: In(keys) },
+      select: { id: true, key: true, topic: true, tagline: true },
+    });
+    for (const l of layers)
+      out.set(l.key, {
+        layerId: l.id,
+        topic: l.topic ?? null,
+        tagline: l.tagline ?? null,
+      });
+    return out;
   }
 
   async create(

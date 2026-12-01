@@ -26,6 +26,7 @@ export declare class ProfileFeedService {
     findAll(orgId: number): Promise<ProfileFeedItem[]>;
     findOne(orgId: number, id: number): Promise<ProfileFeedItem>;
     findAllByFeedType(orgId: number, subjectUsername: string, feedType: string, viewerUsername: string): Promise<ProfileFeedItemDto[]>;
+    private spacesByKey;
     create(orgId: number, username: string, dto: CreateProfileFeedItemDto, feedType: string): Promise<ProfileFeedItemDto>;
     update(orgId: number, id: number, patch: Partial<ProfileFeedItemDto>): Promise<ProfileFeedItemDto>;
     delete(orgId: number, username: string, id: number, feedType: string): Promise<void>;

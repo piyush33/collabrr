@@ -20,4 +20,6 @@ export class ProfileFeedItemDto {
   userSaved?: User;
   phase?: Phase | null;
   roleTypes: RoleType[];
+  /** The space the item belongs to, with what it's about. */
+  space?: { layerId: number; topic: string | null; tagline: string | null } | null;
 }
