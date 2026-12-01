@@ -12,6 +12,7 @@ import { AiError } from '../ai/gemini';
 import { ThinkTask } from './think.entities';
 import { ConvergeService } from './converge.service';
 import {
+  artifactDraft,
   callOutcome,
   chatCard,
   chatSpace,
@@ -34,6 +35,7 @@ const KINDS = [
   'decide',
   'call-outcome',
   'converge-read',
+  'artifact-draft',
 ] as const;
 type Kind = (typeof KINDS)[number];
 // Kinds that work on one space (and so need access to it).
@@ -43,6 +45,7 @@ const LAYER_KINDS: Kind[] = [
   'decide',
   'call-outcome',
   'converge-read',
+  'artifact-draft',
 ];
 
 /**
@@ -115,6 +118,9 @@ export class ThinkService {
           if (!String(body.notes ?? '').trim())
             throw new AiError('Add some notes from the call first.');
           result = await callOutcome(body);
+          break;
+        case 'artifact-draft':
+          result = await artifactDraft(body);
           break;
         case 'converge-read': {
           // The server decides which points are locked (votes or a timer).

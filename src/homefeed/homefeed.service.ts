@@ -9,7 +9,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
 
+import { randomBytes } from 'crypto';
 import { Homefeed, Visibility } from './homefeed.entity';
+import { normalizeBlocks, blocksText, firstImage } from './blocks';
+import { Phase } from 'src/common/enums/content-metadata.enum';
 import { UserInteraction } from './user-interaction.entity';
 import { ProfileUser } from 'src/profileusers/profileuser.entity';
 import { TeamMember } from 'src/organization/team-member.entity';
@@ -438,12 +441,14 @@ export class HomefeedService {
     }
 
     // --- create post ---
+    const blocks = normalizeBlocks((dto as any).blocks);
     const entity = this.homefeedRepository.create({
       title: dto.title,
       description: dto.description,
-      image: dto.image,
+      image: dto.image || firstImage(blocks) || dto.image,
       picture: dto.picture,
-      text: dto.text,
+      text: dto.text || (blocks ? blocksText(blocks) : dto.text),
+      blocks,
       weblink: dto.weblink,
       category: dto.category,
       username: username,
@@ -529,7 +534,74 @@ export class HomefeedService {
       throw new ForbiddenException('Only author can edit this card');
 
     // NOTE: For changing visibility/team/layer you may add validations similar to create()
-    await this.homefeedRepository.update(id, patch);
+    // The share link is managed by share()/unshare(), never by a plain edit.
+    const rest: any = { ...patch };
+    for (const k of [
+      'id',
+      'shareToken',
+      'organization',
+      'createdBy',
+      'createdAt',
+    ])
+      delete rest[k];
+    if ('blocks' in rest) {
+      rest.blocks = normalizeBlocks(rest.blocks);
+      if (rest.blocks && rest.text === undefined)
+        rest.text = blocksText(rest.blocks);
+      if (rest.blocks && rest.image === undefined)
+        rest.image = firstImage(rest.blocks) ?? existing.image;
+    }
+    await this.homefeedRepository.update(id, rest);
+  }
+
+  // ---------- Public links (artifacts) ----------
+
+  /** Turn on the public link for an artifact card; author only. */
+  async share(activeOrgId: number, id: number, username: string) {
+    const card = await this.findOne(activeOrgId, id, username);
+    if (card.createdBy?.username !== username)
+      throw new ForbiddenException('Only the author can share this card');
+    if (card.phase !== Phase.ARTIFACT)
+      throw new BadRequestException('Only artifacts can be shared by link');
+    if (card.shareToken) return { shareToken: card.shareToken };
+    const shareToken = randomBytes(18).toString('base64url');
+    await this.homefeedRepository.update(id, { shareToken });
+    return { shareToken };
+  }
+
+  /** Turn the public link off; the old link stops working. Author only. */
+  async unshare(activeOrgId: number, id: number, username: string) {
+    const card = await this.findOne(activeOrgId, id, username);
+    if (card.createdBy?.username !== username)
+      throw new ForbiddenException(
+        'Only the author can stop sharing this card',
+      );
+    await this.homefeedRepository.update(id, { shareToken: null });
+    return { shareToken: null };
+  }
+
+  /** Read-only view of a shared artifact, for anyone holding the link. */
+  async findShared(token: string) {
+    if (!/^[\w-]{16,40}$/.test(token)) throw new NotFoundException('Not found');
+    const card = await this.homefeedRepository.findOne({
+      where: { shareToken: token },
+      relations: ['organization'],
+    });
+    if (!card || card.phase !== Phase.ARTIFACT)
+      throw new NotFoundException('This link is no longer shared');
+    return {
+      id: card.id,
+      title: card.title,
+      description: card.description,
+      text: card.text,
+      image: card.image,
+      blocks: card.blocks ?? null,
+      username: card.username,
+      picture: card.picture,
+      createdAt: card.createdAt,
+      roleTypes: card.roleTypes ?? [],
+      organization: card.organization?.name ?? null,
+    };
   }
 
   async remove(

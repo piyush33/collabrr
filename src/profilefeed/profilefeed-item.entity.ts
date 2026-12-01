@@ -1,3 +1,4 @@
+import type { Block } from 'src/homefeed/blocks';
 import {
   Entity,
   Column,
@@ -98,6 +99,10 @@ export class ProfileFeedItem {
   })
   @JoinColumn({ name: 'homefeedItemId' }) // creates FK column "homefeedItemId"
   homefeedItem?: Homefeed;
+
+  /** Hybrid body, mirrored from the homefeed card. */
+  @Column({ type: 'jsonb', nullable: true })
+  blocks?: Block[] | null;
 
   @Index('idx_profilefeed_phase')
   @Column({

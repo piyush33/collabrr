@@ -127,6 +127,10 @@ __decorate([
     __metadata("design:type", homefeed_entity_1.Homefeed)
 ], ProfileFeedItem.prototype, "homefeedItem", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'jsonb', nullable: true }),
+    __metadata("design:type", Array)
+], ProfileFeedItem.prototype, "blocks", void 0);
+__decorate([
     (0, typeorm_1.Index)('idx_profilefeed_phase'),
     (0, typeorm_1.Column)({
         type: 'enum',

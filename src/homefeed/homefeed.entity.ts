@@ -20,6 +20,7 @@ import { LinkedCardLayer } from './linked-card-layer.entity';
 import { Team } from 'src/organization/team.entity';
 import { ProfileFeedItem } from 'src/profilefeed/profilefeed-item.entity';
 import { Phase, RoleType } from 'src/common/enums/content-metadata.enum';
+import type { Block } from './blocks';
 
 export enum Visibility {
   ORG = 'org',
@@ -50,6 +51,15 @@ export class Homefeed {
 
   @Column({ nullable: true })
   text: string;
+
+  /** Hybrid body: text, images, charts and interactive HTML in one plane. */
+  @Column({ type: 'jsonb', nullable: true })
+  blocks?: Block[] | null;
+
+  /** Set while the author shares this card by public link (artifacts). */
+  @Index('idx_homefeed_share_token', { unique: true })
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  shareToken?: string | null;
 
   @ManyToOne(() => Team, { nullable: true, eager: false })
   team?: Team;

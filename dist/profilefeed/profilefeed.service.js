@@ -13,6 +13,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ProfileFeedService = void 0;
+const blocks_1 = require("../homefeed/blocks");
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
@@ -209,8 +210,12 @@ let ProfileFeedService = class ProfileFeedService {
         const org = await this.assertOrgExists(orgId);
         await this.assertSubjectIsOrgMember(orgId, user.id);
         if (feedType === 'created') {
+            const blocks = (0, blocks_1.normalizeBlocks)(dto.blocks);
             const feedItem = this.profileFeedRepository.create({
                 ...dto,
+                blocks,
+                text: dto.text || (blocks ? (0, blocks_1.blocksText)(blocks) : dto.text),
+                image: dto.image || (0, blocks_1.firstImage)(blocks) || dto.image,
                 username: dto.username ?? username,
                 organization: org,
                 userCreated: user,
@@ -302,6 +307,8 @@ let ProfileFeedService = class ProfileFeedService {
         });
         if (!existing)
             throw new common_1.NotFoundException('ProfileFeed item not found');
+        if ('blocks' in patch)
+            patch = { ...patch, blocks: (0, blocks_1.normalizeBlocks)(patch.blocks) };
         Object.assign(existing, patch);
         const saved = await this.profileFeedRepository.save(existing);
         return this.toDto(saved);
@@ -363,6 +370,7 @@ let ProfileFeedService = class ProfileFeedService {
             image: feedItem.image,
             picture: feedItem.picture,
             text: feedItem.text,
+            blocks: feedItem.blocks ?? null,
             layerKey: feedItem.layerKey,
             lock: feedItem.lock,
             privacy: feedItem.privacy,

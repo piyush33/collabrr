@@ -1,4 +1,5 @@
 // src/homefeed/homefeed.module.ts
+import { ArtifactShareController } from './artifact-share.controller';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Homefeed } from './homefeed.entity';
@@ -69,6 +70,7 @@ import { ThinkController } from './think/think.controller';
     SpaceIdeasController,
     FeedController,
     ThinkController,
+    ArtifactShareController,
   ],
   providers: [
     HomefeedService,

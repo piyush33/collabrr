@@ -8,6 +8,9 @@ export enum Phase {
   TASK_EXECUTION = 'task-execution',
   DOCUMENTATION_NARR = 'documentation-narrative',
   RETRO_LEARNING = 'retro-learning',
+  // Added Dec 2026. Postgres enums only grow at the end, and the value must
+  // exist before deploy: ALTER TYPE phase_enum ADD VALUE IF NOT EXISTS 'artifact';
+  ARTIFACT = 'artifact',
 }
 
 export enum RoleType {

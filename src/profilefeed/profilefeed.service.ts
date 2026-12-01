@@ -1,3 +1,4 @@
+import { normalizeBlocks, blocksText, firstImage } from 'src/homefeed/blocks';
 // src/profilefeed/profilefeed.service.ts
 import {
   Injectable,
@@ -258,8 +259,12 @@ export class ProfileFeedService {
     await this.assertSubjectIsOrgMember(orgId, user.id);
 
     if (feedType === 'created') {
+      const blocks = normalizeBlocks(dto.blocks);
       const feedItem = this.profileFeedRepository.create({
         ...dto,
+        blocks,
+        text: dto.text || (blocks ? blocksText(blocks) : dto.text),
+        image: dto.image || firstImage(blocks) || dto.image,
         username: dto.username ?? username,
         organization: org as Organization,
         userCreated: user,
@@ -368,6 +373,8 @@ export class ProfileFeedService {
     });
     if (!existing) throw new NotFoundException('ProfileFeed item not found');
 
+    if ('blocks' in patch)
+      patch = { ...patch, blocks: normalizeBlocks(patch.blocks) };
     Object.assign(existing, patch);
     const saved = await this.profileFeedRepository.save(existing);
     return this.toDto(saved);
@@ -438,6 +445,7 @@ export class ProfileFeedService {
       image: feedItem.image,
       picture: feedItem.picture,
       text: feedItem.text,
+      blocks: feedItem.blocks ?? null,
       layerKey: feedItem.layerKey,
       lock: feedItem.lock,
       privacy: feedItem.privacy,
