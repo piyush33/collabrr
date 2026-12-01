@@ -137,5 +137,6 @@ export declare function artifactDraft(body: {
     title: string;
     description: string;
     blocks: import("../blocks").Block[];
+    roleTypes: any;
     relatedCardIds: any;
 }>;
