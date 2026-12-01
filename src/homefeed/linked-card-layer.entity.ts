@@ -41,9 +41,9 @@ export class LinkedCardLayer {
   description?: string;
 
   /**
-   * What the space is about. Kept current by SpaceTopicService: from the
-   * space's AI summary when one is saved, otherwise generated from its
-   * cards and refreshed as they change.
+   * What the space is about. Set only by SpaceTopicService's timed sweep:
+   * the space's saved AI summary topic when there is one, otherwise one
+   * generated from its cards.
    */
   @Column({ type: 'varchar', length: 120, nullable: true })
   topic?: string | null;

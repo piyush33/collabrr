@@ -17,11 +17,11 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const gemini_1 = require("./ai/gemini");
-const SWEEP_EVERY_MS = 45_000;
-const FIRST_SWEEP_MS = 15_000;
-const PER_SWEEP = 4;
-const SETTLE_SECONDS = 20;
-const MIN_GAP_SECONDS = 120;
+const num = (v, d) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d;
+const SWEEP_EVERY_MS = num(process.env.SPACE_TOPIC_SWEEP_MINUTES, 10) * 60_000;
+const FIRST_SWEEP_MS = 30_000;
+const TTL_SECONDS = num(process.env.SPACE_TOPIC_TTL_HOURS, 24) * 3600;
+const PER_SWEEP = 8;
 const CLAIM_SECONDS = 180;
 const MAX_CARDS = 40;
 const PUBLIC_CARD = `h.privacy IS NOT TRUE AND h.visibility = 'org'`;
@@ -73,37 +73,29 @@ let SpaceTopicService = class SpaceTopicService {
        WHERE h."layerId" = $1 AND ${PUBLIC_CARD}`, [layerId]);
         return row?.sig ?? null;
     }
-    async fromSummary(layerId, topic, tagline) {
-        const t = cleanTopic(topic);
-        if (!t)
-            return;
-        const sig = await this.fingerprint(layerId);
-        await this.db.query(`UPDATE linked_card_layer
-       SET topic = $2, tagline = $3, "topicSource" = 'summary',
-           "topicSig" = COALESCE($4, "topicSig"), "topicAt" = now()
-       WHERE id = $1`, [layerId, t, clip(tagline, 240) || null, sig]);
-    }
     async sweep() {
         if (this.sweeping)
             return;
-        const { apiKey, model } = (0, gemini_1.geminiConfig)();
-        if (!apiKey)
-            return;
         this.sweeping = true;
         try {
-            const stale = await this.db.query(`SELECT l.id, c.sig FROM linked_card_layer l
+            await this.fromSummaries();
+            const { apiKey, model } = (0, gemini_1.geminiConfig)();
+            if (!apiKey)
+                return;
+            const due = await this.db.query(`SELECT l.id, c.sig FROM linked_card_layer l
          JOIN (
-           SELECT h."layerId" AS id, ${FINGERPRINT} AS sig, MAX(h."createdAt") AS last
+           SELECT h."layerId" AS id, ${FINGERPRINT} AS sig
            FROM homefeed h WHERE h."layerId" IS NOT NULL AND ${PUBLIC_CARD}
            GROUP BY h."layerId"
          ) c ON c.id = l.id
-         WHERE l."topicSig" IS DISTINCT FROM c.sig
-           AND c.last < now() - make_interval(secs => $1)
-           AND (l."topicAt" IS NULL OR l."topicAt" < now() - make_interval(secs => $2))
-           AND (l."topicClaimAt" IS NULL OR l."topicClaimAt" < now() - make_interval(secs => $3))
-         ORDER BY l.topic IS NOT NULL, c.last DESC
-         LIMIT $4`, [SETTLE_SECONDS, MIN_GAP_SECONDS, CLAIM_SECONDS, PER_SWEEP]);
-            for (const s of stale) {
+         WHERE l."topicSource" IS DISTINCT FROM 'summary'
+           AND (l.topic IS NULL OR (
+             l."topicSig" IS DISTINCT FROM c.sig
+             AND (l."topicAt" IS NULL OR l."topicAt" < now() - make_interval(secs => $1))))
+           AND (l."topicClaimAt" IS NULL OR l."topicClaimAt" < now() - make_interval(secs => $2))
+         ORDER BY l.topic IS NOT NULL, l."topicAt" ASC NULLS FIRST
+         LIMIT $3`, [TTL_SECONDS, CLAIM_SECONDS, PER_SWEEP]);
+            for (const s of due) {
                 try {
                     await this.refresh(s.id, s.sig, apiKey, model);
                 }
@@ -119,6 +111,24 @@ let SpaceTopicService = class SpaceTopicService {
             this.sweeping = false;
         }
     }
+    async fromSummaries() {
+        await this.db.query(`UPDATE linked_card_layer l
+       SET topic = s.topic, tagline = s.tagline, "topicSource" = 'summary',
+           "topicSig" = NULL, "topicAt" = now()
+       FROM (
+         SELECT DISTINCT ON (ls."layerId") ls."layerId" AS id,
+           left(btrim(ls.summary->>'topic'), 120) AS topic,
+           NULLIF(left(btrim(COALESCE(ls.summary->>'tagline', '')), 240), '') AS tagline
+         FROM layer_summary ls
+         WHERE btrim(COALESCE(ls.summary->>'topic', '')) <> ''
+           AND lower(btrim(ls.summary->>'topic')) NOT IN ('untitled', 'untitled space')
+         ORDER BY ls."layerId", ls."updatedAt" DESC
+       ) s
+       WHERE l.id = s.id
+         AND (l.topic IS DISTINCT FROM s.topic
+           OR l.tagline IS DISTINCT FROM s.tagline
+           OR l."topicSource" IS DISTINCT FROM 'summary')`);
+    }
     async refresh(layerId, sig, apiKey, model) {
         const claimed = await this.db.query(`UPDATE linked_card_layer SET "topicClaimAt" = now()
        WHERE id = $1 AND ("topicClaimAt" IS NULL OR "topicClaimAt" < now() - make_interval(secs => $2))
@@ -127,7 +137,6 @@ let SpaceTopicService = class SpaceTopicService {
         if (!ok)
             return;
         try {
-            const [layer] = await this.db.query(`SELECT topic, tagline FROM linked_card_layer WHERE id = $1`, [layerId]);
             const cards = await this.db.query(`(SELECT h.id, h.title, h.description, h.text, h.phase::text AS phase, h.category
             FROM homefeed h WHERE h."layerId" = $1 AND ${PUBLIC_CARD} ORDER BY h.id ASC LIMIT 5)
          UNION
@@ -142,9 +151,6 @@ let SpaceTopicService = class SpaceTopicService {
                 (c.text ? `\n  ${clip(c.text, 260)}` : ''))
                 .join('\n');
             const category = cards.find((c) => c.category)?.category;
-            const anchor = layer?.topic
-                ? `\nThe space is currently titled "${layer.topic}"${layer.tagline ? ` ("${layer.tagline}")` : ''}. Keep that title (and tagline) unless the cards now clearly point to a different or broader subject; prefer small refinements over renaming.`
-                : '';
             const out = await (0, gemini_1.geminiJson)({
                 apiKey,
                 model,
@@ -153,7 +159,7 @@ let SpaceTopicService = class SpaceTopicService {
                 temperature: 0.2,
                 thinkingBudget: 0,
                 prompt: `You name collaborative workspaces ("spaces") so people browsing can tell at a glance what each one is about.${category ? ` The space is in the "${category}" category.` : ''}
-Name the subject the cards are working on, not the process (avoid words like "Discussion", "Brainstorm", "Notes"). Use the cards' own terms.${anchor}
+Name the subject the cards are working on, not the process (avoid words like "Discussion", "Brainstorm", "Notes"). Use the cards' own terms.
 
 Cards (${cards.length}${cards.length >= MAX_CARDS ? ', first and newest' : ''}):
 ${lines}`,
@@ -163,7 +169,7 @@ ${lines}`,
                 return;
             await this.db.query(`UPDATE linked_card_layer
          SET topic = $2, tagline = $3, "topicSource" = 'auto', "topicSig" = $4, "topicAt" = now()
-         WHERE id = $1`, [layerId, topic, clip(out.tagline, 240) || null, sig]);
+         WHERE id = $1 AND "topicSource" IS DISTINCT FROM 'summary'`, [layerId, topic, clip(out.tagline, 240) || null, sig]);
         }
         finally {
             await this.db.query(`UPDATE linked_card_layer SET "topicClaimAt" = NULL WHERE id = $1`, [layerId]);

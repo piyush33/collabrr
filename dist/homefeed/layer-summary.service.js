@@ -17,16 +17,14 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const layer_summary_entity_1 = require("./layer-summary.entity");
-const space_topic_service_1 = require("./space-topic.service");
 const homefeed_service_1 = require("./homefeed.service");
 const SIGNATURE_RE = /^[a-f0-9]{64}$/;
 const MAX_SUMMARY_BYTES = 64 * 1024;
 const KEEP_PER_LAYER = 10;
 let LayerSummaryService = class LayerSummaryService {
-    constructor(repo, homefeedService, topics) {
+    constructor(repo, homefeedService) {
         this.repo = repo;
         this.homefeedService = homefeedService;
-        this.topics = topics;
     }
     assertSignature(signature) {
         if (typeof signature !== 'string' || !SIGNATURE_RE.test(signature)) {
@@ -62,8 +60,6 @@ let LayerSummaryService = class LayerSummaryService {
             model,
             summary: summary,
         }, { conflictPaths: ['layer', 'signature'] });
-        const { topic, tagline } = summary;
-        await this.topics.fromSummary(layerId, topic, tagline).catch(() => { });
         const { tableName } = this.repo.metadata;
         await this.repo.query(`DELETE FROM "${tableName}" WHERE "layerId" = $1 AND id NOT IN (
          SELECT id FROM "${tableName}" WHERE "layerId" = $1
@@ -76,7 +72,6 @@ exports.LayerSummaryService = LayerSummaryService = __decorate([
     (0, common_1.Injectable)(),
     __param(0, (0, typeorm_1.InjectRepository)(layer_summary_entity_1.LayerSummary)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
-        homefeed_service_1.HomefeedService,
-        space_topic_service_1.SpaceTopicService])
+        homefeed_service_1.HomefeedService])
 ], LayerSummaryService);
 //# sourceMappingURL=layer-summary.service.js.map
