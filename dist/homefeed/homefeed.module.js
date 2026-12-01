@@ -32,6 +32,7 @@ const org_ai_result_entity_1 = require("./ai/org-ai-result.entity");
 const space_ideas_service_1 = require("./ai/space-ideas.service");
 const space_ideas_controller_1 = require("./ai/space-ideas.controller");
 const feed_service_1 = require("./feed.service");
+const space_topic_service_1 = require("./space-topic.service");
 const feed_controller_1 = require("./feed.controller");
 const notification_module_1 = require("../notification/notification.module");
 const think_entities_1 = require("./think/think.entities");
@@ -82,6 +83,7 @@ exports.HomefeedModule = HomefeedModule = __decorate([
             feed_service_1.FeedService,
             think_service_1.ThinkService,
             converge_service_1.ConvergeService,
+            space_topic_service_1.SpaceTopicService,
         ],
         exports: [homefeed_service_1.HomefeedService],
     })

@@ -40,6 +40,32 @@ export class LinkedCardLayer {
   @Column({ nullable: true })
   description?: string;
 
+  /**
+   * What the space is about. Kept current by SpaceTopicService: from the
+   * space's AI summary when one is saved, otherwise generated from its
+   * cards and refreshed as they change.
+   */
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  topic?: string | null;
+
+  @Column({ type: 'varchar', length: 240, nullable: true })
+  tagline?: string | null;
+
+  /** 'summary' or 'auto'. */
+  @Column({ type: 'varchar', length: 16, nullable: true, select: false })
+  topicSource?: string | null;
+
+  /** Fingerprint of the cards the topic was made from. */
+  @Column({ type: 'varchar', length: 32, nullable: true, select: false })
+  topicSig?: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  topicAt?: Date | null;
+
+  /** Set while an instance is generating the topic. */
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  topicClaimAt?: Date | null;
+
   @OneToMany(() => Homefeed, (c) => c.layer)
   cards: Homefeed[];
 

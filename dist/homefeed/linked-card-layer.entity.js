@@ -48,6 +48,30 @@ __decorate([
     __metadata("design:type", String)
 ], LinkedCardLayer.prototype, "description", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 120, nullable: true }),
+    __metadata("design:type", String)
+], LinkedCardLayer.prototype, "topic", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 240, nullable: true }),
+    __metadata("design:type", String)
+], LinkedCardLayer.prototype, "tagline", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 16, nullable: true, select: false }),
+    __metadata("design:type", String)
+], LinkedCardLayer.prototype, "topicSource", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 32, nullable: true, select: false }),
+    __metadata("design:type", String)
+], LinkedCardLayer.prototype, "topicSig", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true, select: false }),
+    __metadata("design:type", Date)
+], LinkedCardLayer.prototype, "topicAt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true, select: false }),
+    __metadata("design:type", Date)
+], LinkedCardLayer.prototype, "topicClaimAt", void 0);
+__decorate([
     (0, typeorm_1.OneToMany)(() => homefeed_entity_1.Homefeed, (c) => c.layer),
     __metadata("design:type", Array)
 ], LinkedCardLayer.prototype, "cards", void 0);
