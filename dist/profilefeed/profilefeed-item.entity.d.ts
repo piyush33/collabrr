@@ -1,3 +1,4 @@
+import type { Block } from 'src/homefeed/blocks';
 import { ProfileUser } from '../profileusers/profileuser.entity';
 import { Like } from '../like/like.entity';
 import { Repost } from '../repost/repost.entity';
@@ -36,6 +37,7 @@ export declare class ProfileFeedItem {
     reposts: Repost[];
     saves: Save[];
     homefeedItem?: Homefeed;
+    blocks?: Block[] | null;
     phase?: Phase | null;
     roleTypes: RoleType[];
 }

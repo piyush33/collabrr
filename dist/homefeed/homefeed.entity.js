@@ -62,6 +62,15 @@ __decorate([
     __metadata("design:type", String)
 ], Homefeed.prototype, "text", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'jsonb', nullable: true }),
+    __metadata("design:type", Array)
+], Homefeed.prototype, "blocks", void 0);
+__decorate([
+    (0, typeorm_1.Index)('idx_homefeed_share_token', { unique: true }),
+    (0, typeorm_1.Column)({ type: 'varchar', length: 40, nullable: true }),
+    __metadata("design:type", String)
+], Homefeed.prototype, "shareToken", void 0);
+__decorate([
     (0, typeorm_1.ManyToOne)(() => team_entity_1.Team, { nullable: true, eager: false }),
     __metadata("design:type", team_entity_1.Team)
 ], Homefeed.prototype, "team", void 0);

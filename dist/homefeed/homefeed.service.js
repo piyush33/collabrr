@@ -16,7 +16,10 @@ exports.HomefeedService = void 0;
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
+const crypto_1 = require("crypto");
 const homefeed_entity_1 = require("./homefeed.entity");
+const blocks_1 = require("./blocks");
+const content_metadata_enum_1 = require("../common/enums/content-metadata.enum");
 const user_interaction_entity_1 = require("./user-interaction.entity");
 const profileuser_entity_1 = require("../profileusers/profileuser.entity");
 const team_member_entity_1 = require("../organization/team-member.entity");
@@ -300,12 +303,14 @@ let HomefeedService = class HomefeedService {
                 throw new common_1.ForbiddenException('Only layer members can post to this locked layer');
             }
         }
+        const blocks = (0, blocks_1.normalizeBlocks)(dto.blocks);
         const entity = this.homefeedRepository.create({
             title: dto.title,
             description: dto.description,
-            image: dto.image,
+            image: dto.image || (0, blocks_1.firstImage)(blocks) || dto.image,
             picture: dto.picture,
-            text: dto.text,
+            text: dto.text || (blocks ? (0, blocks_1.blocksText)(blocks) : dto.text),
+            blocks,
             weblink: dto.weblink,
             category: dto.category,
             username: username,
@@ -364,7 +369,65 @@ let HomefeedService = class HomefeedService {
             throw new common_1.NotFoundException('Card not found');
         if (existing.createdBy.id !== me.id)
             throw new common_1.ForbiddenException('Only author can edit this card');
-        await this.homefeedRepository.update(id, patch);
+        const rest = { ...patch };
+        for (const k of [
+            'id',
+            'shareToken',
+            'organization',
+            'createdBy',
+            'createdAt',
+        ])
+            delete rest[k];
+        if ('blocks' in rest) {
+            rest.blocks = (0, blocks_1.normalizeBlocks)(rest.blocks);
+            if (rest.blocks && rest.text === undefined)
+                rest.text = (0, blocks_1.blocksText)(rest.blocks);
+            if (rest.blocks && rest.image === undefined)
+                rest.image = (0, blocks_1.firstImage)(rest.blocks) ?? existing.image;
+        }
+        await this.homefeedRepository.update(id, rest);
+    }
+    async share(activeOrgId, id, username) {
+        const card = await this.findOne(activeOrgId, id, username);
+        if (card.createdBy?.username !== username)
+            throw new common_1.ForbiddenException('Only the author can share this card');
+        if (card.phase !== content_metadata_enum_1.Phase.ARTIFACT)
+            throw new common_1.BadRequestException('Only artifacts can be shared by link');
+        if (card.shareToken)
+            return { shareToken: card.shareToken };
+        const shareToken = (0, crypto_1.randomBytes)(18).toString('base64url');
+        await this.homefeedRepository.update(id, { shareToken });
+        return { shareToken };
+    }
+    async unshare(activeOrgId, id, username) {
+        const card = await this.findOne(activeOrgId, id, username);
+        if (card.createdBy?.username !== username)
+            throw new common_1.ForbiddenException('Only the author can stop sharing this card');
+        await this.homefeedRepository.update(id, { shareToken: null });
+        return { shareToken: null };
+    }
+    async findShared(token) {
+        if (!/^[\w-]{16,40}$/.test(token))
+            throw new common_1.NotFoundException('Not found');
+        const card = await this.homefeedRepository.findOne({
+            where: { shareToken: token },
+            relations: ['organization'],
+        });
+        if (!card || card.phase !== content_metadata_enum_1.Phase.ARTIFACT)
+            throw new common_1.NotFoundException('This link is no longer shared');
+        return {
+            id: card.id,
+            title: card.title,
+            description: card.description,
+            text: card.text,
+            image: card.image,
+            blocks: card.blocks ?? null,
+            username: card.username,
+            picture: card.picture,
+            createdAt: card.createdAt,
+            roleTypes: card.roleTypes ?? [],
+            organization: card.organization?.name ?? null,
+        };
     }
     async remove(activeOrgId, id, username) {
         const me = await this.loadUser(username);

@@ -123,3 +123,19 @@ export declare function callOutcome(body: {
     question?: string;
     notes: string;
 }): Promise<unknown>;
+export declare function artifactDraft(body: {
+    category?: string;
+    topic?: string;
+    cards: CardIn[];
+    brief?: string;
+    images?: {
+        id: number;
+        url: string;
+        title?: string;
+    }[];
+}): Promise<{
+    title: string;
+    description: string;
+    blocks: import("../blocks").Block[];
+    relatedCardIds: any;
+}>;

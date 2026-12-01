@@ -1,3 +1,4 @@
+import type { Block } from 'src/homefeed/blocks';
 import { Phase, RoleType } from 'src/common/enums/content-metadata.enum';
 export declare class CreateProfileFeedItemDto {
     id?: number;
@@ -7,6 +8,7 @@ export declare class CreateProfileFeedItemDto {
     image?: string;
     picture?: string;
     text?: string;
+    blocks?: Block[] | null;
     layerKey?: number;
     feedItemId?: number;
     homefeedItemId?: number;

@@ -11,6 +11,7 @@ import {
   geminiText as geminiTextCall,
 } from '../ai/gemini';
 import { ROLE_IDS } from '../ai/ai-prompts';
+import { normalizeBlocks } from '../blocks';
 
 // Mirrors PHASES in the frontend's lib/phases.ts.
 const PHASE_IDS = [
@@ -617,4 +618,113 @@ Pick the phase by what the outcome is: a commitment to act is decision; agreemen
     },
     0.35,
   );
+}
+
+// Artifacts: draft a document from the space (sections of text, charts built
+// only from numbers in the cards, and images the cards already carry). A
+// person edits it and posts it in the Artifact phase.
+export async function artifactDraft(body: {
+  category?: string;
+  topic?: string;
+  cards: CardIn[];
+  brief?: string;
+  images?: { id: number; url: string; title?: string }[];
+}) {
+  const images = (body.images ?? [])
+    .filter(
+      (i) =>
+        Number.isInteger(i?.id) && /^https:\/\//i.test(String(i?.url ?? '')),
+    )
+    .slice(0, 30);
+  const prompt = `A distributed team wants an artifact made from their discussion space (category: ${clip(body.category, 60)}${
+    body.topic ? `, topic: ${clip(body.topic, 120)}` : ''
+  }): one document someone outside the space can read on its own.
+${VOICE}
+
+What they asked for: ${clip(body.brief, 600) || 'a clear write-up of where the space stands: the question, what was learned, what was decided and what is still open.'}
+
+The space's cards:
+${cardLines(body.cards)}
+${images.length ? `\nCards that carry an image (you may place these images):\n${images.map((i) => `@${i.id}: ${clip(i.title, 120)}`).join('\n')}\n` : ''}
+Write the artifact as an ordered list of "blocks" in one flow:
+- "text" blocks hold markdown in "md": a "## " heading per section, short paragraphs, "- " lists. Cite the cards it rests on as @id. Start with a one-paragraph summary.
+- "chart" blocks, only when the cards contain real numbers worth comparing. Never invent or estimate numbers. "chartKind" is bar, line or pie; "labels" are the categories; each entry in "series" has a "name" and one number per label in "values". Put a one-line "caption" saying where the numbers come from (@id).
+- "image" blocks place an image from the list above by "imageCardId", with a short "caption". Only use ids from that list.
+Use 4 to 10 blocks. "title" names the artifact; "description" says in one sentence what it is and who it is for. "relatedCardIds" are the cards it draws on most.`;
+  const res = await gemini<any>(
+    prompt,
+    {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        description: { type: 'string' },
+        blocks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['text', 'chart', 'image'] },
+              md: { type: 'string' },
+              chartKind: { type: 'string', enum: ['bar', 'line', 'pie'] },
+              chartTitle: { type: 'string' },
+              labels: { type: 'array', items: { type: 'string' } },
+              series: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' },
+                    values: { type: 'array', items: { type: 'number' } },
+                  },
+                  required: ['name', 'values'],
+                },
+              },
+              imageCardId: { type: 'integer' },
+              caption: { type: 'string' },
+            },
+            required: ['type'],
+          },
+        },
+        relatedCardIds: { type: 'array', items: { type: 'integer' } },
+      },
+      required: ['title', 'description', 'blocks', 'relatedCardIds'],
+      propertyOrdering: ['title', 'description', 'blocks', 'relatedCardIds'],
+    },
+    0.4,
+    'artifact',
+  );
+  const urlOf = new Map(images.map((i) => [i.id, i.url]));
+  const blocks =
+    normalizeBlocks(
+      (Array.isArray(res?.blocks) ? res.blocks : []).map((b: any, i: number) =>
+        b?.type === 'chart'
+          ? {
+              id: `a${i}`,
+              type: 'chart',
+              kind: b.chartKind,
+              title: b.chartTitle,
+              labels: b.labels,
+              series: b.series,
+              caption: b.caption,
+            }
+          : b?.type === 'image'
+            ? {
+                id: `a${i}`,
+                type: 'image',
+                url: urlOf.get(Number(b.imageCardId)) ?? '',
+                caption: b.caption,
+              }
+            : { id: `a${i}`, type: 'text', md: b?.md ?? '' },
+      ),
+    ) ?? [];
+  if (!blocks.length)
+    throw new AiError("Couldn't draft an artifact from this space.");
+  return {
+    title: String(res?.title ?? ''),
+    description: String(res?.description ?? ''),
+    blocks,
+    relatedCardIds: Array.isArray(res?.relatedCardIds)
+      ? res.relatedCardIds.filter(Number.isInteger)
+      : [],
+  };
 }

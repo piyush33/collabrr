@@ -1,3 +1,4 @@
+import type { Block } from 'src/homefeed/blocks';
 import { Phase, RoleType } from 'src/common/enums/content-metadata.enum';
 import { User } from '../users/user.entity';
 
@@ -9,6 +10,7 @@ export class ProfileFeedItemDto {
   image?: string;
   picture?: string;
   text?: string;
+  blocks?: Block[] | null;
   layerKey?: number;
   lock: boolean;
   privacy: boolean;

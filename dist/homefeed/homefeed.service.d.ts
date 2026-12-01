@@ -37,6 +37,25 @@ export declare class HomefeedService {
         allowedMemberIds?: number[];
     }): Promise<Homefeed>;
     update(activeOrgId: number, id: number, username: string, patch: Partial<Homefeed>): Promise<void>;
+    share(activeOrgId: number, id: number, username: string): Promise<{
+        shareToken: string;
+    }>;
+    unshare(activeOrgId: number, id: number, username: string): Promise<{
+        shareToken: any;
+    }>;
+    findShared(token: string): Promise<{
+        id: number;
+        title: string;
+        description: string;
+        text: string;
+        image: string;
+        blocks: import("./blocks").Block[];
+        username: string;
+        picture: string;
+        createdAt: Date;
+        roleTypes: import("src/common/enums/content-metadata.enum").RoleType[];
+        organization: string;
+    }>;
     remove(activeOrgId: number, id: number, username: string): Promise<void>;
     getHomeFeed(activeOrgId: number, username: string, limit?: number, opts?: {
         layerIds?: number[];

@@ -10,6 +10,7 @@ import { LinkedCardLayer } from './linked-card-layer.entity';
 import { Team } from 'src/organization/team.entity';
 import { ProfileFeedItem } from 'src/profilefeed/profilefeed-item.entity';
 import { Phase, RoleType } from 'src/common/enums/content-metadata.enum';
+import type { Block } from './blocks';
 export declare enum Visibility {
     ORG = "org",
     LAYER = "layer",
@@ -24,6 +25,8 @@ export declare class Homefeed {
     image: string;
     picture: string;
     text: string;
+    blocks?: Block[] | null;
+    shareToken?: string | null;
     team?: Team;
     organization: Organization;
     layer?: LinkedCardLayer;

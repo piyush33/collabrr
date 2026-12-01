@@ -32,6 +32,7 @@ const KINDS = [
     'decide',
     'call-outcome',
     'converge-read',
+    'artifact-draft',
 ];
 const LAYER_KINDS = [
     'chat-card',
@@ -39,6 +40,7 @@ const LAYER_KINDS = [
     'decide',
     'call-outcome',
     'converge-read',
+    'artifact-draft',
 ];
 let ThinkService = class ThinkService {
     constructor(tasks, homefeed, convergeState) {
@@ -100,6 +102,9 @@ let ThinkService = class ThinkService {
                     if (!String(body.notes ?? '').trim())
                         throw new gemini_1.AiError('Add some notes from the call first.');
                     result = await (0, think_prompts_1.callOutcome)(body);
+                    break;
+                case 'artifact-draft':
+                    result = await (0, think_prompts_1.artifactDraft)(body);
                     break;
                 case 'converge-read': {
                     const mode = body.mode === 'fresh' ? 'fresh' : 'update';

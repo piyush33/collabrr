@@ -7,7 +7,8 @@ export declare enum Phase {
     DECISION = "decision",
     TASK_EXECUTION = "task-execution",
     DOCUMENTATION_NARR = "documentation-narrative",
-    RETRO_LEARNING = "retro-learning"
+    RETRO_LEARNING = "retro-learning",
+    ARTIFACT = "artifact"
 }
 export declare enum RoleType {
     FEATURE = "feature",

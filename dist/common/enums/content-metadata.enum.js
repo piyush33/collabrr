@@ -12,6 +12,7 @@ var Phase;
     Phase["TASK_EXECUTION"] = "task-execution";
     Phase["DOCUMENTATION_NARR"] = "documentation-narrative";
     Phase["RETRO_LEARNING"] = "retro-learning";
+    Phase["ARTIFACT"] = "artifact";
 })(Phase || (exports.Phase = Phase = {}));
 var RoleType;
 (function (RoleType) {
