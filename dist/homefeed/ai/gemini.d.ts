@@ -27,3 +27,18 @@ export declare function geminiText(opts: {
         url: string;
     }[];
 }>;
+export declare const imageConfig: () => {
+    model: string;
+    uploadUrl: string;
+};
+export declare function geminiImage(opts: {
+    apiKey: string;
+    model: string;
+    prompt: string;
+    aspectRatio?: string;
+    tag: string;
+}): Promise<{
+    data: Buffer;
+    mime: string;
+}>;
+export declare function uploadImage(data: Buffer, mime: string, uploadUrl: string): Promise<string>;

@@ -319,7 +319,7 @@ let HomefeedService = class HomefeedService {
             createdBy: { id: me.id },
             layer,
             team,
-            phase: dto.phase ?? null,
+            phase: (0, content_metadata_enum_1.livePhase)(dto.phase),
             roleTypes: dto.roleTypes ?? [],
         });
         const saved = await this.homefeedRepository.save(entity);
@@ -378,6 +378,8 @@ let HomefeedService = class HomefeedService {
             'createdAt',
         ])
             delete rest[k];
+        if ('phase' in rest)
+            rest.phase = (0, content_metadata_enum_1.livePhase)(rest.phase);
         if ('blocks' in rest) {
             rest.blocks = (0, blocks_1.normalizeBlocks)(rest.blocks);
             if (rest.blocks && rest.text === undefined)

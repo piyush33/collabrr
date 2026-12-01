@@ -21,6 +21,7 @@ import {
   decide,
   toCard,
 } from './think-prompts';
+import { compose } from './compose';
 
 // A pending task older than this is treated as lost (e.g. a server restart).
 const STALE_MS = 3 * 60 * 1000;
@@ -36,6 +37,7 @@ const KINDS = [
   'call-outcome',
   'converge-read',
   'artifact-draft',
+  'compose',
 ] as const;
 type Kind = (typeof KINDS)[number];
 // Kinds that work on one space (and so need access to it).
@@ -87,7 +89,7 @@ export class ThinkService {
       result: null,
       error: null,
     });
-    void this.run(task.id, kind, layerId, body);
+    void this.run(task.id, kind, layerId, body, orgId, username);
     // Opportunistic cleanup of old finished tasks.
     void this.tasks
       .delete({ updatedAt: LessThan(new Date(Date.now() - KEEP_MS)) })
@@ -95,7 +97,14 @@ export class ThinkService {
     return { id: task.id, status: 'pending' as const };
   }
 
-  private async run(id: string, kind: Kind, layerId: number | null, body: any) {
+  private async run(
+    id: string,
+    kind: Kind,
+    layerId: number | null,
+    body: any,
+    orgId: number,
+    username: string,
+  ) {
     try {
       let result: unknown;
       switch (kind) {
@@ -121,6 +130,31 @@ export class ThinkService {
           break;
         case 'artifact-draft':
           result = await artifactDraft(body);
+          break;
+        case 'compose':
+          // The create page doesn't hold the space's cards: read them here,
+          // with the same visibility rules as the space itself.
+          if (layerId != null && !body.cards.length) {
+            const rows = await this.homefeed.getLayerFeed(
+              orgId,
+              username,
+              layerId,
+              200,
+            );
+            body.cards = rows.map((r) => ({
+              id: r.id,
+              title: r.title,
+              description: r.description,
+              text: r.text,
+              username: r.username,
+              phase: r.phase ?? undefined,
+              roleTypes: r.roleTypes ?? [],
+            }));
+            body.images = rows
+              .filter((r) => /^https:\/\//i.test(r.image ?? ''))
+              .map((r) => ({ id: r.id, url: r.image, title: r.title }));
+          }
+          result = await compose(body);
           break;
         case 'converge-read': {
           // The server decides which points are locked (votes or a timer).

@@ -12,7 +12,7 @@ import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { Homefeed, Visibility } from './homefeed.entity';
 import { normalizeBlocks, blocksText, firstImage } from './blocks';
-import { Phase } from 'src/common/enums/content-metadata.enum';
+import { Phase, livePhase } from 'src/common/enums/content-metadata.enum';
 import { UserInteraction } from './user-interaction.entity';
 import { ProfileUser } from 'src/profileusers/profileuser.entity';
 import { TeamMember } from 'src/organization/team-member.entity';
@@ -457,7 +457,7 @@ export class HomefeedService {
       createdBy: { id: me.id } as ProfileUser,
       layer,
       team,
-      phase: dto.phase ?? null,
+      phase: livePhase(dto.phase),
       roleTypes: dto.roleTypes ?? [],
     });
 
@@ -544,6 +544,7 @@ export class HomefeedService {
       'createdAt',
     ])
       delete rest[k];
+    if ('phase' in rest) rest.phase = livePhase(rest.phase);
     if ('blocks' in rest) {
       rest.blocks = normalizeBlocks(rest.blocks);
       if (rest.blocks && rest.text === undefined)

@@ -18,6 +18,7 @@ import { LinkedCardLayer } from 'src/homefeed/linked-card-layer.entity';
 import { LayerMember } from 'src/homefeed/layer-member.entity';
 import { OrgRole } from 'src/organization/organization-member.entity';
 import { Homefeed } from 'src/homefeed/homefeed.entity';
+import { livePhase } from 'src/common/enums/content-metadata.enum';
 
 type FeedType = 'created' | 'liked' | 'reposted' | 'saved';
 
@@ -268,7 +269,7 @@ export class ProfileFeedService {
         username: dto.username ?? username,
         organization: org as Organization,
         userCreated: user,
-        phase: dto.phase ?? null,
+        phase: livePhase(dto.phase),
         roleTypes: dto.roleTypes ?? [],
       });
 
@@ -375,6 +376,7 @@ export class ProfileFeedService {
 
     if ('blocks' in patch)
       patch = { ...patch, blocks: normalizeBlocks(patch.blocks) };
+    if ('phase' in patch) patch = { ...patch, phase: livePhase(patch.phase) };
     Object.assign(existing, patch);
     const saved = await this.profileFeedRepository.save(existing);
     return this.toDto(saved);
