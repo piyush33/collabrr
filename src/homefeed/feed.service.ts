@@ -1,11 +1,12 @@
 // src/homefeed/feed.service.ts
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Homefeed } from './homefeed.entity';
 import { HomefeedService } from './homefeed.service';
 import { normalizeCategory } from './category';
 import { Phase, RoleType } from 'src/common/enums/content-metadata.enum';
+import { In } from 'typeorm';
 
 const DEFAULT_PAGE = 30;
 const MAX_PAGE = 100;
@@ -24,6 +25,23 @@ export type FeedQuery = {
   to?: string; // ISO date-time, inclusive
   content?: string; // images | text | links
   author?: string; // username
+};
+
+export type SpaceInfo = {
+  layerId: number;
+  /** What the space is about (from its AI summary); null until it has one. */
+  topic: string | null;
+  tagline: string | null;
+  /** Title of the space's first visible card, a fallback name. */
+  firstTitle: string | null;
+  cardCount: number;
+  /** A card to open the space with (its newest visible card). */
+  openCardId: number;
+  lastActivity: Date;
+  /** Visible cards per phase id. */
+  phases: Record<string, number>;
+  /** Up to five contributors. */
+  people: string[];
 };
 
 export type FeedPage = {
@@ -71,20 +89,21 @@ export class FeedService {
       .filter((c) => normalizeCategory(c) === id);
   }
 
-  async page(orgId: number, username: string, f: FeedQuery): Promise<FeedPage> {
-    const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
-    const limit = Math.min(
-      Math.max(Number(f.limit) || DEFAULT_PAGE, 1),
-      MAX_PAGE,
-    );
-
+  /**
+   * Narrow a visible-cards query to the feed filters. Returns false when the
+   * filters can't match anything (an unknown category).
+   */
+  private async applyFilters(
+    qb: SelectQueryBuilder<Homefeed>,
+    orgId: number,
+    f: FeedQuery,
+  ): Promise<boolean> {
     const category = (f.category ?? '').trim();
     if (category && category !== 'all') {
       const raws = await this.rawCategories(orgId, normalizeCategory(category));
       const named = raws.filter((r): r is string => r != null);
       const withNull = raws.some((r) => r == null);
-      if (!named.length && !withNull)
-        return { items: [], nextCursor: null, total: f.cursor ? null : 0 };
+      if (!named.length && !withNull) return false;
       qb.andWhere(
         named.length && withNull
           ? '(h.category IN (:...cats) OR h.category IS NULL)'
@@ -108,7 +127,7 @@ export class FeedService {
     if (q) {
       const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
       qb.andWhere(
-        '(h.title ILIKE :like OR h.description ILIKE :like OR h.text ILIKE :like OR h.username ILIKE :like)',
+        '(h.title ILIKE :like OR h.description ILIKE :like OR h.text ILIKE :like OR h.username ILIKE :like OR layer.topic ILIKE :like)',
         { like },
       );
     }
@@ -125,6 +144,17 @@ export class FeedService {
       qb.andWhere("COALESCE(h.weblink, '') <> ''");
 
     if (f.author) qb.andWhere('h.username = :author', { author: f.author });
+    return true;
+  }
+
+  async page(orgId: number, username: string, f: FeedQuery): Promise<FeedPage> {
+    const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
+    const limit = Math.min(
+      Math.max(Number(f.limit) || DEFAULT_PAGE, 1),
+      MAX_PAGE,
+    );
+    if (!(await this.applyFilters(qb, orgId, f)))
+      return { items: [], nextCursor: null, total: f.cursor ? null : 0 };
 
     const total = f.cursor ? null : await qb.clone().getCount();
 
@@ -141,6 +171,93 @@ export class FeedService {
       items,
       nextCursor: rows.length > limit ? items[items.length - 1].id : null,
       total,
+    };
+  }
+
+  /**
+   * The spaces behind the cards a user can see, under the same filters as
+   * the feed: each with its topic, how far along it is and who's in it, so
+   * Explore can show what each space is about. Counts only cover cards the
+   * user can see. Busiest-recent first.
+   */
+  async spaces(
+    orgId: number,
+    username: string,
+    f: FeedQuery,
+  ): Promise<{ spaces: SpaceInfo[] }> {
+    const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
+    if (!(await this.applyFilters(qb, orgId, f))) return { spaces: [] };
+    const limit = Math.min(Math.max(Number(f.limit) || 24, 1), 60);
+
+    const rows: {
+      id: number;
+      topic: string | null;
+      tagline: string | null;
+      n: string;
+      first_id: number;
+      latest_id: number;
+      last_at: Date;
+      people: string[] | null;
+    }[] = await qb
+      .clone()
+      .select('layer.id', 'id')
+      .addSelect('layer.topic', 'topic')
+      .addSelect('layer.tagline', 'tagline')
+      .addSelect('COUNT(*)', 'n')
+      .addSelect('MIN(h.id)', 'first_id')
+      .addSelect('MAX(h.id)', 'latest_id')
+      .addSelect('MAX(h.createdAt)', 'last_at')
+      .addSelect('(ARRAY_AGG(DISTINCT h.username))[1:5]', 'people')
+      .andWhere('layer.id IS NOT NULL')
+      .groupBy('layer.id')
+      .orderBy('MAX(h.createdAt)', 'DESC')
+      .limit(limit)
+      .getRawMany();
+    if (!rows.length) return { spaces: [] };
+
+    // Titles of each space's first and latest visible card, for spaces that
+    // don't have a topic yet and for opening the space.
+    const ids = [...new Set(rows.flatMap((r) => [r.first_id, r.latest_id]))];
+    const cards = await this.cards.find({
+      where: { id: In(ids) },
+      select: { id: true, title: true, image: true },
+    });
+    const byId = new Map(cards.map((c) => [c.id, c]));
+
+    const phaseRows: { id: number; phase: string; n: string }[] = await qb
+      .clone()
+      .select('layer.id', 'id')
+      .addSelect('h.phase', 'phase')
+      .addSelect('COUNT(*)', 'n')
+      .andWhere('layer.id IN (:...layerIds)', {
+        layerIds: rows.map((r) => r.id),
+      })
+      .andWhere('h.phase IS NOT NULL')
+      .groupBy('layer.id')
+      .addGroupBy('h.phase')
+      .getRawMany();
+    const phasesOf = new Map<number, Record<string, number>>();
+    for (const r of phaseRows) {
+      const m = phasesOf.get(Number(r.id)) ?? {};
+      m[r.phase] = Number(r.n) || 0;
+      phasesOf.set(Number(r.id), m);
+    }
+
+    return {
+      spaces: rows.map((r) => {
+        const first = byId.get(r.first_id);
+        return {
+          layerId: Number(r.id),
+          topic: r.topic || null,
+          tagline: r.tagline || null,
+          firstTitle: first?.title ?? null,
+          cardCount: Number(r.n) || 0,
+          openCardId: Number(r.latest_id),
+          lastActivity: r.last_at,
+          phases: phasesOf.get(Number(r.id)) ?? {},
+          people: r.people ?? [],
+        };
+      }),
     };
   }
 

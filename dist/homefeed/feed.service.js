@@ -20,6 +20,7 @@ const homefeed_entity_1 = require("./homefeed.entity");
 const homefeed_service_1 = require("./homefeed.service");
 const category_1 = require("./category");
 const content_metadata_enum_1 = require("../common/enums/content-metadata.enum");
+const typeorm_3 = require("typeorm");
 const DEFAULT_PAGE = 30;
 const MAX_PAGE = 100;
 const PHASES = new Set(Object.values(content_metadata_enum_1.Phase));
@@ -49,16 +50,14 @@ let FeedService = class FeedService {
             .map((r) => r.category)
             .filter((c) => (0, category_1.normalizeCategory)(c) === id);
     }
-    async page(orgId, username, f) {
-        const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
-        const limit = Math.min(Math.max(Number(f.limit) || DEFAULT_PAGE, 1), MAX_PAGE);
+    async applyFilters(qb, orgId, f) {
         const category = (f.category ?? '').trim();
         if (category && category !== 'all') {
             const raws = await this.rawCategories(orgId, (0, category_1.normalizeCategory)(category));
             const named = raws.filter((r) => r != null);
             const withNull = raws.some((r) => r == null);
             if (!named.length && !withNull)
-                return { items: [], nextCursor: null, total: f.cursor ? null : 0 };
+                return false;
             qb.andWhere(named.length && withNull
                 ? '(h.category IN (:...cats) OR h.category IS NULL)'
                 : named.length
@@ -76,7 +75,7 @@ let FeedService = class FeedService {
         const q = (f.q ?? '').trim().slice(0, 200);
         if (q) {
             const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-            qb.andWhere('(h.title ILIKE :like OR h.description ILIKE :like OR h.text ILIKE :like OR h.username ILIKE :like)', { like });
+            qb.andWhere('(h.title ILIKE :like OR h.description ILIKE :like OR h.text ILIKE :like OR h.username ILIKE :like OR layer.topic ILIKE :like)', { like });
         }
         const from = date(f.from);
         if (from)
@@ -92,6 +91,13 @@ let FeedService = class FeedService {
             qb.andWhere("COALESCE(h.weblink, '') <> ''");
         if (f.author)
             qb.andWhere('h.username = :author', { author: f.author });
+        return true;
+    }
+    async page(orgId, username, f) {
+        const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
+        const limit = Math.min(Math.max(Number(f.limit) || DEFAULT_PAGE, 1), MAX_PAGE);
+        if (!(await this.applyFilters(qb, orgId, f)))
+            return { items: [], nextCursor: null, total: f.cursor ? null : 0 };
         const total = f.cursor ? null : await qb.clone().getCount();
         const cursor = Number(f.cursor);
         if (Number.isInteger(cursor) && cursor > 0)
@@ -105,6 +111,69 @@ let FeedService = class FeedService {
             items,
             nextCursor: rows.length > limit ? items[items.length - 1].id : null,
             total,
+        };
+    }
+    async spaces(orgId, username, f) {
+        const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
+        if (!(await this.applyFilters(qb, orgId, f)))
+            return { spaces: [] };
+        const limit = Math.min(Math.max(Number(f.limit) || 24, 1), 60);
+        const rows = await qb
+            .clone()
+            .select('layer.id', 'id')
+            .addSelect('layer.topic', 'topic')
+            .addSelect('layer.tagline', 'tagline')
+            .addSelect('COUNT(*)', 'n')
+            .addSelect('MIN(h.id)', 'first_id')
+            .addSelect('MAX(h.id)', 'latest_id')
+            .addSelect('MAX(h.createdAt)', 'last_at')
+            .addSelect('(ARRAY_AGG(DISTINCT h.username))[1:5]', 'people')
+            .andWhere('layer.id IS NOT NULL')
+            .groupBy('layer.id')
+            .orderBy('MAX(h.createdAt)', 'DESC')
+            .limit(limit)
+            .getRawMany();
+        if (!rows.length)
+            return { spaces: [] };
+        const ids = [...new Set(rows.flatMap((r) => [r.first_id, r.latest_id]))];
+        const cards = await this.cards.find({
+            where: { id: (0, typeorm_3.In)(ids) },
+            select: { id: true, title: true, image: true },
+        });
+        const byId = new Map(cards.map((c) => [c.id, c]));
+        const phaseRows = await qb
+            .clone()
+            .select('layer.id', 'id')
+            .addSelect('h.phase', 'phase')
+            .addSelect('COUNT(*)', 'n')
+            .andWhere('layer.id IN (:...layerIds)', {
+            layerIds: rows.map((r) => r.id),
+        })
+            .andWhere('h.phase IS NOT NULL')
+            .groupBy('layer.id')
+            .addGroupBy('h.phase')
+            .getRawMany();
+        const phasesOf = new Map();
+        for (const r of phaseRows) {
+            const m = phasesOf.get(Number(r.id)) ?? {};
+            m[r.phase] = Number(r.n) || 0;
+            phasesOf.set(Number(r.id), m);
+        }
+        return {
+            spaces: rows.map((r) => {
+                const first = byId.get(r.first_id);
+                return {
+                    layerId: Number(r.id),
+                    topic: r.topic || null,
+                    tagline: r.tagline || null,
+                    firstTitle: first?.title ?? null,
+                    cardCount: Number(r.n) || 0,
+                    openCardId: Number(r.latest_id),
+                    lastActivity: r.last_at,
+                    phases: phasesOf.get(Number(r.id)) ?? {},
+                    people: r.people ?? [],
+                };
+            }),
         };
     }
     async categories(orgId, username) {

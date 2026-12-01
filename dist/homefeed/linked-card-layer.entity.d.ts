@@ -9,6 +9,12 @@ export declare class LinkedCardLayer {
     key: number;
     title?: string;
     description?: string;
+    topic?: string | null;
+    tagline?: string | null;
+    topicSource?: string | null;
+    topicSig?: string | null;
+    topicAt?: Date | null;
+    topicClaimAt?: Date | null;
     cards: Homefeed[];
     isLocked: boolean;
     members: LayerMember[];

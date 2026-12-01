@@ -12,6 +12,9 @@ export declare class FeedController {
             count: number;
         }[];
     }>;
+    spaces(orgId: number, query: FeedQuery, req: any): Promise<{
+        spaces: import("./feed.service").SpaceInfo[];
+    }>;
     lookup(orgId: number, query: {
         profileItemId?: string;
         title?: string;

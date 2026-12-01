@@ -32,6 +32,9 @@ let FeedController = class FeedController {
     categories(orgId, req) {
         return this.feed.categories(orgId, this.username(req));
     }
+    spaces(orgId, query, req) {
+        return this.feed.spaces(orgId, this.username(req), query ?? {});
+    }
     lookup(orgId, query, req) {
         return this.feed.lookup(orgId, this.username(req), query ?? {});
     }
@@ -54,6 +57,15 @@ __decorate([
     __metadata("design:paramtypes", [Number, Object]),
     __metadata("design:returntype", void 0)
 ], FeedController.prototype, "categories", null);
+__decorate([
+    (0, common_1.Get)('spaces'),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Query)()),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object, Object]),
+    __metadata("design:returntype", void 0)
+], FeedController.prototype, "spaces", null);
 __decorate([
     (0, common_1.Get)('lookup'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),

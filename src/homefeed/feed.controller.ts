@@ -18,6 +18,7 @@ import { FeedQuery, FeedService } from './feed.service';
  *   GET /orgs/:orgId/homefeed/feed?cursor&limit&category&phases&roles&q&from&to&content&author
  *       -> { items, nextCursor, total }
  *   GET /orgs/:orgId/homefeed/feed/categories -> { total, categories: [{ id, name, count }] }
+ *   GET /orgs/:orgId/homefeed/feed/spaces?(same filters)&limit -> { spaces: [{ layerId, topic, tagline, ... }] }
  *   GET /orgs/:orgId/homefeed/feed/lookup?profileItemId&title&description&author -> { id, layerId }
  */
 @UseGuards(JwtAuthGuard)
@@ -43,6 +44,15 @@ export class FeedController {
   @Get('categories')
   categories(@Param('orgId', ParseIntPipe) orgId: number, @Req() req: any) {
     return this.feed.categories(orgId, this.username(req));
+  }
+
+  @Get('spaces')
+  spaces(
+    @Param('orgId', ParseIntPipe) orgId: number,
+    @Query() query: FeedQuery,
+    @Req() req: any,
+  ) {
+    return this.feed.spaces(orgId, this.username(req), query ?? {});
   }
 
   @Get('lookup')

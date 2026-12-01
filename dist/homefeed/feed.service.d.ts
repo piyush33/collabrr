@@ -13,6 +13,17 @@ export type FeedQuery = {
     content?: string;
     author?: string;
 };
+export type SpaceInfo = {
+    layerId: number;
+    topic: string | null;
+    tagline: string | null;
+    firstTitle: string | null;
+    cardCount: number;
+    openCardId: number;
+    lastActivity: Date;
+    phases: Record<string, number>;
+    people: string[];
+};
 export type FeedPage = {
     items: Homefeed[];
     nextCursor: number | null;
@@ -23,7 +34,11 @@ export declare class FeedService {
     private readonly cards;
     constructor(homefeed: HomefeedService, cards: Repository<Homefeed>);
     private rawCategories;
+    private applyFilters;
     page(orgId: number, username: string, f: FeedQuery): Promise<FeedPage>;
+    spaces(orgId: number, username: string, f: FeedQuery): Promise<{
+        spaces: SpaceInfo[];
+    }>;
     categories(orgId: number, username: string): Promise<{
         total: number;
         categories: {
