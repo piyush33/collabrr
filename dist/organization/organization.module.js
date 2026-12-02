@@ -15,6 +15,7 @@ const profileuser_entity_1 = require("../profileusers/profileuser.entity");
 const organization_service_1 = require("./organization.service");
 const organization_controller_1 = require("./organization.controller");
 const users_module_1 = require("../users/users.module");
+const org_members_service_1 = require("./org-members.service");
 let OrganizationModule = class OrganizationModule {
 };
 exports.OrganizationModule = OrganizationModule;
@@ -25,7 +26,7 @@ exports.OrganizationModule = OrganizationModule = __decorate([
             users_module_1.UsersModule,
         ],
         controllers: [organization_controller_1.OrganizationController],
-        providers: [organization_service_1.OrganizationService],
+        providers: [organization_service_1.OrganizationService, org_members_service_1.OrgMembersService],
         exports: [organization_service_1.OrganizationService],
     })
 ], OrganizationModule);

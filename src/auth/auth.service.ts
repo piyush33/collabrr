@@ -1,5 +1,13 @@
 // src/auth/auth.service.ts
-import { Injectable, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import { createHash, randomBytes } from 'crypto';
+import { DataSource } from 'typeorm';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { MailService } from '../common/mail/mail.service';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/user.entity';
@@ -17,6 +25,8 @@ export class AuthService {
     private readonly profileusersService: ProfileusersService,
     @InjectRepository(ProfileUser)
     private readonly profileRepo: Repository<ProfileUser>,
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly mail: MailService,
   ) {}
 
   // ----- helpers -----
@@ -78,6 +88,18 @@ export class AuthService {
       user = await this.usersService.create(newUser);
     }
 
+    // Google has verified this address. If the account was made with a
+    // password by someone who never proved they own the address, end that
+    // access (clear the password) and mark the email verified.
+    if (!user.emailVerifiedAt) {
+      await this.db.query(
+        `UPDATE "user" SET "emailVerifiedAt" = now(), password = CASE WHEN "emailVerifiedAt" IS NULL THEN NULL ELSE password END,
+           "verifyTokenHash" = NULL, "verifyTokenExpires" = NULL WHERE id = $1`,
+        [user.id],
+      );
+      user.emailVerifiedAt = new Date();
+    }
+
     // Ensure profile user exists (idempotent)
     await this.ensureProfileUser(user.name, user.username, user.email);
     return user;
@@ -124,9 +146,65 @@ export class AuthService {
     // Ensure ProfileUser exists
     await this.ensureProfileUser(created.name, created.username, created.email);
 
+    await this.sendVerification(created.id).catch(() => undefined);
+
     // Never send the password hash back.
     const { password: _hash, ...safe } = created;
     void _hash;
     return safe as User;
+  }
+
+  // ---------- email verification ----------
+
+  private hash = (t: string) => createHash('sha256').update(t).digest('hex');
+
+  /** Email a link that proves the person owns their address (48 hours). */
+  async sendVerification(userId: number) {
+    const [u] = await this.db.query(
+      `SELECT id, email, name, "emailVerifiedAt" FROM "user" WHERE id = $1`,
+      [userId],
+    );
+    if (!u) throw new BadRequestException('Account not found');
+    if (u.emailVerifiedAt) return { verified: true };
+    const token = randomBytes(24).toString('hex');
+    await this.db.query(
+      `UPDATE "user" SET "verifyTokenHash" = $2, "verifyTokenExpires" = now() + interval '48 hours' WHERE id = $1`,
+      [u.id, this.hash(token)],
+    );
+    await this.mail.send(
+      u.email,
+      'Confirm your email for Collabrr',
+      `Hi ${u.name || 'there'}, confirm this is your email address. Some workspaces only let in people with a confirmed company email.`,
+      {
+        label: 'Confirm email',
+        url: `${this.mail.appOrigin()}/verify-email?token=${token}`,
+      },
+    );
+    return { sent: true };
+  }
+
+  /** Confirm an email with the token from the link. */
+  async verifyEmail(token: string) {
+    if (!token || typeof token !== 'string')
+      throw new BadRequestException('Missing token');
+    const rows = await this.db.query(
+      `UPDATE "user" SET "emailVerifiedAt" = now(), "verifyTokenHash" = NULL, "verifyTokenExpires" = NULL
+       WHERE "verifyTokenHash" = $1 AND "verifyTokenExpires" > now() RETURNING id, email`,
+      [this.hash(token)],
+    );
+    const row = Array.isArray(rows[0]) ? rows[0][0] : rows[0];
+    if (!row)
+      throw new BadRequestException(
+        'This link is invalid or has expired. Send a new one.',
+      );
+    return { verified: true, email: row.email };
+  }
+
+  async accountStatus(userId: number) {
+    const [u] = await this.db.query(
+      `SELECT email, "emailVerifiedAt" FROM "user" WHERE id = $1`,
+      [userId],
+    );
+    return { email: u?.email ?? null, emailVerified: !!u?.emailVerifiedAt };
   }
 }

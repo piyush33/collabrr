@@ -121,9 +121,13 @@ export class OrganizationService {
     return m?.[1] || '';
   }
 
-  async discoverByEmail(email: string) {
+  async discoverByEmail(email: string, userId?: number) {
     const domain = this.extractDomain(email);
     if (!domain) throw new BadRequestException('Invalid email');
+    // Only a confirmed address can find (and join) its company's workspace.
+    const authUser = await this.usersService.findOneByUsernameOrEmail(email);
+    if (!authUser?.emailVerifiedAt || (userId && authUser.id !== userId))
+      return [];
 
     // organizations where joinPolicy=DOMAIN and domain ∈ allowedDomains
     const qb = this.orgRepo.createQueryBuilder('org');
@@ -160,18 +164,27 @@ export class OrganizationService {
       throw new ForbiddenException('This workspace requires an invitation');
     }
 
-    if (org.joinPolicy === JoinPolicy.OPEN) {
-      // anyone with an account can join
-      await this.memberRepo.save(
-        this.memberRepo.create({
-          organization: org,
-          user: profile,
-          role: OrgRole.MEMBER,
-          isActive: true,
-        }),
-      );
+    // Re-joining reactivates the old membership (a second row would break
+    // the unique constraint).
+    const join = async () => {
+      if (already) {
+        already.isActive = true;
+        already.role = OrgRole.MEMBER;
+        await this.memberRepo.save(already);
+      } else {
+        await this.memberRepo.save(
+          this.memberRepo.create({
+            organization: org,
+            user: profile,
+            role: OrgRole.MEMBER,
+            isActive: true,
+          }),
+        );
+      }
       return { ok: true };
-    }
+    };
+
+    if (org.joinPolicy === JoinPolicy.OPEN) return join();
 
     if (org.joinPolicy === JoinPolicy.DOMAIN) {
       // verify email domain against org.allowedDomains
@@ -189,16 +202,12 @@ export class OrganizationService {
         throw new ForbiddenException(
           'Your email domain is not allowed for this workspace',
         );
-
-      await this.memberRepo.save(
-        this.memberRepo.create({
-          organization: org,
-          user: profile,
-          role: OrgRole.MEMBER,
-          isActive: true,
-        }),
-      );
-      return { ok: true };
+      // Anyone can sign up with any address: only a confirmed one counts.
+      if (!authUser?.emailVerifiedAt)
+        throw new ForbiddenException(
+          'Confirm your email first: we sent you a link',
+        );
+      return join();
     }
 
     throw new ForbiddenException('Unsupported join policy');

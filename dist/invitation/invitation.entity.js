@@ -52,6 +52,10 @@ __decorate([
     __metadata("design:type", String)
 ], Invitation.prototype, "email", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 16, nullable: true }),
+    __metadata("design:type", String)
+], Invitation.prototype, "role", void 0);
+__decorate([
     (0, typeorm_1.ManyToOne)(() => profileuser_entity_1.ProfileUser, { nullable: true }),
     __metadata("design:type", profileuser_entity_1.ProfileUser)
 ], Invitation.prototype, "invitedBy", void 0);

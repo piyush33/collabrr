@@ -1,5 +1,13 @@
 // src/auth/auth.controller.ts
-import { Controller, Post, Body, UseGuards, Request } from '@nestjs/common';
+import {
+  UnauthorizedException,
+  Controller,
+  Post,
+  Body,
+  UseGuards,
+  Request,
+  Get,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { LocalAuthGuard } from './local-auth.guard';
@@ -34,6 +42,25 @@ export class AuthController {
   }
 
   // Google OAuth -> upsert user & profileuser, then return { access_token, user, profileUser }
+  /** Your email and whether it's confirmed. */
+  @Get('me')
+  me(@Request() req) {
+    return this.authService.accountStatus(req.user.userId);
+  }
+
+  /** Send (again) the link that confirms your email. */
+  @Post('verify/send')
+  sendVerification(@Request() req) {
+    return this.authService.sendVerification(req.user.userId);
+  }
+
+  /** Confirm an email with the token from the link. */
+  @Public()
+  @Post('verify')
+  verify(@Body('token') token: string) {
+    return this.authService.verifyEmail(token);
+  }
+
   @Public()
   @Post('google')
   async googleAuth(@Body('token') token: string) {
@@ -43,6 +70,8 @@ export class AuthController {
       audience: process.env.GOOGLE_CLIENT_ID,
     });
     const payload = ticket.getPayload();
+    if (!payload?.email || !payload.email_verified)
+      throw new UnauthorizedException('Your Google email is not verified');
 
     const user = await this.authService.validateOAuthUser({
       email: payload.email,

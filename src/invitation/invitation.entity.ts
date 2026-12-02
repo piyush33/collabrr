@@ -40,6 +40,10 @@ export class Invitation {
   @Column()
   email: string;
 
+  /** Workspace role on accepting (workspace invites; space invites join as guests). */
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  role?: string | null;
+
   @ManyToOne(() => ProfileUser, { nullable: true })
   invitedBy?: ProfileUser;
 

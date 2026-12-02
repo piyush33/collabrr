@@ -35,6 +35,7 @@ import { InvitationModule } from './invitation/invitation.module';
 import { AiUsageModule } from './ai-usage/ai-usage.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AccessGuard } from './common/auth/access.guard';
+import { MailModule } from './common/mail/mail.module';
 
 @Module({
   imports: [
@@ -76,6 +77,7 @@ import { AccessGuard } from './common/auth/access.guard';
     InvitationModule,
     LeadsModule,
     AiUsageModule,
+    MailModule,
   ],
   controllers: [AppController],
   providers: [

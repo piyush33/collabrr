@@ -107,6 +107,12 @@ export class InvitationService {
     let m = await this.orgMemRepo.findOne({
       where: { organization: { id: orgId }, user: { id: user.id } },
     });
+    const rank: Record<string, number> = {
+      owner: 3,
+      admin: 2,
+      member: 1,
+      guest: 0,
+    };
     if (!m) {
       m = this.orgMemRepo.create({
         organization: { id: orgId } as any,
@@ -115,7 +121,11 @@ export class InvitationService {
         isActive: true,
       });
       await this.orgMemRepo.save(m);
-    } else if (!m.isActive) {
+    } else if (!m.isActive || rank[role] > rank[m.role]) {
+      // Rejoining, or invited to a higher role (a guest invited as member):
+      // raise it, never lower it.
+      // A returning member takes the invited role; an active one only rises.
+      if (!m.isActive || rank[role] > rank[m.role]) m.role = role;
       m.isActive = true;
       await this.orgMemRepo.save(m);
     }
@@ -149,8 +159,8 @@ export class InvitationService {
     const ctaUrl = `${this.appOrigin()}?t=${encodeURIComponent(token)}`;
     const subject =
       scope === InviteScope.ORG
-        ? `Join ${org?.name} on Opinio^nth`
-        : `Join the layer “${layer?.key}” in ${org?.name}`;
+        ? `Join ${org?.name} on Collabrr`
+        : `Join the space “${(layer as any)?.topic || 'a space'}” in ${org?.name} on Collabrr`;
 
     const html = `
       <div style="font-family:Inter,Segoe UI,Roboto,Helvetica,Arial,sans-serif;padding:24px;">
@@ -159,11 +169,11 @@ export class InvitationService {
           You’ve been invited ${
             scope === InviteScope.ORG
               ? `to the workspace <b>${org?.name}</b>.`
-              : `to the layer <b>${layer?.key}</b> in <b>${org?.name}</b>.`
+              : `to the space <b>${(layer as any)?.topic || 'a space'}</b> in <b>${org?.name}</b>.`
           }
         </p>
         <p style="margin:0 0 20px;color:#333;">Click to accept:</p>
-        <p><a href="${ctaUrl}" style="background:#6d28d9;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block;">Accept invite</a></p>
+        <p><a href="${ctaUrl}" style="background:#4f50ef;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block;">Accept invite</a></p>
         <p style="margin-top:20px;color:#666;font-size:12px;">Or paste: ${ctaUrl}</p>
       </div>
     `;
@@ -194,12 +204,29 @@ export class InvitationService {
     const org = await this.orgRepo.findOne({ where: { id: orgId } });
     if (!org) throw new NotFoundException('Organization not found');
 
-    // If already a member, short-circuit
-    // (Optional: check by email → depends on your User table; we skip here)
+    // The role they'll have. Admins invite members and guests; owners anyone.
+    const role = (dto.role ?? OrgRole.MEMBER) as OrgRole;
+    if (!Object.values(OrgRole).includes(role))
+      throw new BadRequestException('Unknown role');
+    const inviter = await this.orgMemRepo.findOne({
+      where: {
+        organization: { id: orgId },
+        user: { id: inviterUserId },
+        isActive: true,
+      },
+    });
+    if (
+      [OrgRole.OWNER, OrgRole.ADMIN].includes(role) &&
+      inviter?.role !== OrgRole.OWNER
+    )
+      throw new ForbiddenException(
+        'Only an owner can invite admins and owners',
+      );
 
     const inv = this.invRepo.create({
       scope: InviteScope.ORG,
       organization: org,
+      role,
       email: dto.email.toLowerCase(),
       invitedBy: { id: inviterUserId } as ProfileUser,
       token: this.token(),
@@ -370,7 +397,11 @@ export class InvitationService {
       );
 
     if (inv.scope === InviteScope.ORG) {
-      await this.ensureOrgMember(inv.organization!.id, user, OrgRole.MEMBER);
+      await this.ensureOrgMember(
+        inv.organization!.id,
+        user,
+        (inv.role as OrgRole) || OrgRole.MEMBER,
+      );
     } else if (inv.scope === InviteScope.LAYER) {
       // 1) add minimal org membership so org-scoped endpoints pass
       await this.ensureOrgMember(inv.organization!.id, user, OrgRole.GUEST); // <-- new

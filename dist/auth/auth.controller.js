@@ -32,6 +32,15 @@ let AuthController = class AuthController {
     getProfile(req) {
         return req.user;
     }
+    me(req) {
+        return this.authService.accountStatus(req.user.userId);
+    }
+    sendVerification(req) {
+        return this.authService.sendVerification(req.user.userId);
+    }
+    verify(token) {
+        return this.authService.verifyEmail(token);
+    }
     async googleAuth(token) {
         const client = new google_auth_library_1.OAuth2Client(process.env.GOOGLE_CLIENT_ID);
         const ticket = await client.verifyIdToken({
@@ -39,6 +48,8 @@ let AuthController = class AuthController {
             audience: process.env.GOOGLE_CLIENT_ID,
         });
         const payload = ticket.getPayload();
+        if (!payload?.email || !payload.email_verified)
+            throw new common_1.UnauthorizedException('Your Google email is not verified');
         const user = await this.authService.validateOAuthUser({
             email: payload.email,
             firstName: payload.given_name,
@@ -73,6 +84,28 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "getProfile", null);
+__decorate([
+    (0, common_1.Get)('me'),
+    __param(0, (0, common_1.Request)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "me", null);
+__decorate([
+    (0, common_1.Post)('verify/send'),
+    __param(0, (0, common_1.Request)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "sendVerification", null);
+__decorate([
+    (0, access_decorators_1.Public)(),
+    (0, common_1.Post)('verify'),
+    __param(0, (0, common_1.Body)('token')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "verify", null);
 __decorate([
     (0, access_decorators_1.Public)(),
     (0, common_1.Post)('google'),

@@ -42,6 +42,10 @@ __decorate([
     __metadata("design:type", String)
 ], OrganizationMember.prototype, "role", void 0);
 __decorate([
+    (0, typeorm_1.CreateDateColumn)({ type: 'timestamptz' }),
+    __metadata("design:type", Date)
+], OrganizationMember.prototype, "joinedAt", void 0);
+__decorate([
     (0, typeorm_1.Column)({ default: true }),
     __metadata("design:type", Boolean)
 ], OrganizationMember.prototype, "isActive", void 0);

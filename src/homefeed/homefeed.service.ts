@@ -467,6 +467,15 @@ export class HomefeedService {
       }
     }
 
+    // Posting into a space makes you one of its members (so you can invite
+    // people and keep access if it's locked later); a locked space keeps its
+    // cards inside.
+    if (layer) {
+      const lm = await this.layerMemberRepo.findOne({ where: { layer: { id: layer.id }, user: { id: me.id } } });
+      if (!lm) await this.layerMemberRepo.save({ layer: { id: layer.id } as any, user: { id: me.id } as any, isActive: true });
+      if (layer.isLocked) dto.visibility = Visibility.LAYER;
+    }
+
     // --- create post ---
     const blocks = normalizeBlocks((dto as any).blocks);
     const entity = this.homefeedRepository.create({

@@ -30,6 +30,7 @@ const invitation_module_1 = require("./invitation/invitation.module");
 const ai_usage_module_1 = require("./ai-usage/ai-usage.module");
 const core_1 = require("@nestjs/core");
 const access_guard_1 = require("./common/auth/access.guard");
+const mail_module_1 = require("./common/mail/mail.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -72,6 +73,7 @@ exports.AppModule = AppModule = __decorate([
             invitation_module_1.InvitationModule,
             leads_module_1.LeadsModule,
             ai_usage_module_1.AiUsageModule,
+            mail_module_1.MailModule,
         ],
         controllers: [app_controller_1.AppController],
         providers: [

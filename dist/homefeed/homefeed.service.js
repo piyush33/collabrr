@@ -319,6 +319,13 @@ let HomefeedService = class HomefeedService {
                 throw new common_1.ForbiddenException('Only layer members can post to this locked layer');
             }
         }
+        if (layer) {
+            const lm = await this.layerMemberRepo.findOne({ where: { layer: { id: layer.id }, user: { id: me.id } } });
+            if (!lm)
+                await this.layerMemberRepo.save({ layer: { id: layer.id }, user: { id: me.id }, isActive: true });
+            if (layer.isLocked)
+                dto.visibility = homefeed_entity_1.Visibility.LAYER;
+        }
         const blocks = (0, blocks_1.normalizeBlocks)(dto.blocks);
         const entity = this.homefeedRepository.create({
             title: dto.title,

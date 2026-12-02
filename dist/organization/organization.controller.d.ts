@@ -1,8 +1,10 @@
 import { OrganizationService } from './organization.service';
 import { CreateOrgDto } from './dto/create-org.dto';
+import { OrgMembersService } from './org-members.service';
 export declare class OrganizationController {
     private readonly orgService;
-    constructor(orgService: OrganizationService);
+    private readonly members;
+    constructor(orgService: OrganizationService, members: OrgMembersService);
     getBySlug(slug: string): Promise<{
         id: number;
         name: string;
@@ -29,10 +31,18 @@ export declare class OrganizationController {
     joinOrg(orgId: number, req: any): Promise<{
         ok: boolean;
     }>;
-    listMembers(orgId: number, q?: string): Promise<{
-        id: number;
+    listMembers(orgId: number, q: string, req: any): Promise<any>;
+    setRole(orgId: number, username: string, role: string, req: any): Promise<{
         username: string;
-        name: string;
-        image: string;
-    }[]>;
+        role: import("./org-members.service").Role;
+    }>;
+    removeMember(orgId: number, username: string, req: any): Promise<{
+        username: string;
+        removed: boolean;
+    }>;
+    leave(orgId: number, req: any): Promise<{
+        left: boolean;
+    }>;
+    settings(orgId: number): Promise<any>;
+    updateSettings(orgId: number, body: Record<string, unknown>, req: any): Promise<any>;
 }

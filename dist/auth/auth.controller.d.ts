@@ -10,6 +10,21 @@ export declare class AuthController {
     }>;
     signup(createUserDto: Partial<User>): Promise<User>;
     getProfile(req: any): any;
+    me(req: any): Promise<{
+        email: any;
+        emailVerified: boolean;
+    }>;
+    sendVerification(req: any): Promise<{
+        verified: boolean;
+        sent?: undefined;
+    } | {
+        sent: boolean;
+        verified?: undefined;
+    }>;
+    verify(token: string): Promise<{
+        verified: boolean;
+        email: any;
+    }>;
     googleAuth(token: string): Promise<{
         access_token: string;
         user: User;

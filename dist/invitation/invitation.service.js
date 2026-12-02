@@ -88,6 +88,12 @@ let InvitationService = class InvitationService {
         let m = await this.orgMemRepo.findOne({
             where: { organization: { id: orgId }, user: { id: user.id } },
         });
+        const rank = {
+            owner: 3,
+            admin: 2,
+            member: 1,
+            guest: 0,
+        };
         if (!m) {
             m = this.orgMemRepo.create({
                 organization: { id: orgId },
@@ -97,7 +103,9 @@ let InvitationService = class InvitationService {
             });
             await this.orgMemRepo.save(m);
         }
-        else if (!m.isActive) {
+        else if (!m.isActive || rank[role] > rank[m.role]) {
+            if (!m.isActive || rank[role] > rank[m.role])
+                m.role = role;
             m.isActive = true;
             await this.orgMemRepo.save(m);
         }
@@ -124,18 +132,18 @@ let InvitationService = class InvitationService {
     async sendInviteEmail(email, token, scope, org, layer) {
         const ctaUrl = `${this.appOrigin()}?t=${encodeURIComponent(token)}`;
         const subject = scope === invitation_entity_1.InviteScope.ORG
-            ? `Join ${org?.name} on Opinio^nth`
-            : `Join the layer “${layer?.key}” in ${org?.name}`;
+            ? `Join ${org?.name} on Collabrr`
+            : `Join the space “${layer?.topic || 'a space'}” in ${org?.name} on Collabrr`;
         const html = `
       <div style="font-family:Inter,Segoe UI,Roboto,Helvetica,Arial,sans-serif;padding:24px;">
         <h2 style="margin:0 0 12px;font-weight:700;">${subject}</h2>
         <p style="margin:0 0 16px;color:#333;">
           You’ve been invited ${scope === invitation_entity_1.InviteScope.ORG
             ? `to the workspace <b>${org?.name}</b>.`
-            : `to the layer <b>${layer?.key}</b> in <b>${org?.name}</b>.`}
+            : `to the space <b>${layer?.topic || 'a space'}</b> in <b>${org?.name}</b>.`}
         </p>
         <p style="margin:0 0 20px;color:#333;">Click to accept:</p>
-        <p><a href="${ctaUrl}" style="background:#6d28d9;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block;">Accept invite</a></p>
+        <p><a href="${ctaUrl}" style="background:#4f50ef;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block;">Accept invite</a></p>
         <p style="margin-top:20px;color:#666;font-size:12px;">Or paste: ${ctaUrl}</p>
       </div>
     `;
@@ -160,9 +168,23 @@ let InvitationService = class InvitationService {
         const org = await this.orgRepo.findOne({ where: { id: orgId } });
         if (!org)
             throw new common_1.NotFoundException('Organization not found');
+        const role = (dto.role ?? organization_member_entity_1.OrgRole.MEMBER);
+        if (!Object.values(organization_member_entity_1.OrgRole).includes(role))
+            throw new common_1.BadRequestException('Unknown role');
+        const inviter = await this.orgMemRepo.findOne({
+            where: {
+                organization: { id: orgId },
+                user: { id: inviterUserId },
+                isActive: true,
+            },
+        });
+        if ([organization_member_entity_1.OrgRole.OWNER, organization_member_entity_1.OrgRole.ADMIN].includes(role) &&
+            inviter?.role !== organization_member_entity_1.OrgRole.OWNER)
+            throw new common_1.ForbiddenException('Only an owner can invite admins and owners');
         const inv = this.invRepo.create({
             scope: invitation_entity_1.InviteScope.ORG,
             organization: org,
+            role,
             email: dto.email.toLowerCase(),
             invitedBy: { id: inviterUserId },
             token: this.token(),
@@ -275,7 +297,7 @@ let InvitationService = class InvitationService {
                 inv.email.trim().toLowerCase())
             throw new common_1.ForbiddenException(`This invite was sent to ${inv.email}. Sign in with that email to accept it.`);
         if (inv.scope === invitation_entity_1.InviteScope.ORG) {
-            await this.ensureOrgMember(inv.organization.id, user, organization_member_entity_1.OrgRole.MEMBER);
+            await this.ensureOrgMember(inv.organization.id, user, inv.role || organization_member_entity_1.OrgRole.MEMBER);
         }
         else if (inv.scope === invitation_entity_1.InviteScope.LAYER) {
             await this.ensureOrgMember(inv.organization.id, user, organization_member_entity_1.OrgRole.GUEST);
