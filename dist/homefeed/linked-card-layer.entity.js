@@ -15,6 +15,7 @@ const organization_entity_1 = require("../organization/organization.entity");
 const profileuser_entity_1 = require("../profileusers/profileuser.entity");
 const homefeed_entity_1 = require("./homefeed.entity");
 const layer_member_entity_1 = require("./layer-member.entity");
+const search_sql_1 = require("./search.sql");
 let LinkedCardLayer = class LinkedCardLayer {
 };
 exports.LinkedCardLayer = LinkedCardLayer;
@@ -89,6 +90,7 @@ __decorate([
 ], LinkedCardLayer.prototype, "createdAt", void 0);
 exports.LinkedCardLayer = LinkedCardLayer = __decorate([
     (0, typeorm_1.Entity)(),
-    (0, typeorm_1.Unique)(['organization', 'key'])
+    (0, typeorm_1.Unique)(['organization', 'key']),
+    (0, typeorm_1.Index)(search_sql_1.IDX_LAYER_TOPIC_TRGM, { synchronize: false })
 ], LinkedCardLayer);
 //# sourceMappingURL=linked-card-layer.entity.js.map

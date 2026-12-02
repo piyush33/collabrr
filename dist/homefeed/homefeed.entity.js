@@ -23,6 +23,7 @@ const linked_card_layer_entity_1 = require("./linked-card-layer.entity");
 const team_entity_1 = require("../organization/team.entity");
 const profilefeed_item_entity_1 = require("../profilefeed/profilefeed-item.entity");
 const content_metadata_enum_1 = require("../common/enums/content-metadata.enum");
+const search_sql_1 = require("./search.sql");
 var Visibility;
 (function (Visibility) {
     Visibility["ORG"] = "org";
@@ -178,6 +179,8 @@ __decorate([
     __metadata("design:type", Array)
 ], Homefeed.prototype, "roleTypes", void 0);
 exports.Homefeed = Homefeed = __decorate([
+    (0, typeorm_1.Index)(search_sql_1.IDX_CARD_FTS, { synchronize: false }),
+    (0, typeorm_1.Index)(search_sql_1.IDX_CARD_TITLE_TRGM, { synchronize: false }),
     (0, typeorm_1.Entity)()
 ], Homefeed);
 //# sourceMappingURL=homefeed.entity.js.map

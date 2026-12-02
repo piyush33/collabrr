@@ -21,6 +21,7 @@ import { Team } from 'src/organization/team.entity';
 import { ProfileFeedItem } from 'src/profilefeed/profilefeed-item.entity';
 import { Phase, RoleType } from 'src/common/enums/content-metadata.enum';
 import type { Block } from './blocks';
+import { IDX_CARD_FTS, IDX_CARD_TITLE_TRGM } from './search.sql';
 
 export enum Visibility {
   ORG = 'org',
@@ -29,6 +30,10 @@ export enum Visibility {
   TEAM = 'team',
 }
 
+// Search indexes, made by SearchService at startup (expression indexes
+// TypeORM can't describe); declared here so schema sync leaves them alone.
+@Index(IDX_CARD_FTS, { synchronize: false })
+@Index(IDX_CARD_TITLE_TRGM, { synchronize: false })
 @Entity()
 export class Homefeed {
   @PrimaryGeneratedColumn()
