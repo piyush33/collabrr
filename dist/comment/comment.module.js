@@ -14,12 +14,19 @@ const comment_controller_1 = require("./comment.controller");
 const comment_entity_1 = require("./comment.entity");
 const reply_entity_1 = require("./reply.entity");
 const homefeed_entity_1 = require("../homefeed/homefeed.entity");
+const profileuser_entity_1 = require("../profileusers/profileuser.entity");
+const homefeed_module_1 = require("../homefeed/homefeed.module");
+const notification_module_1 = require("../notification/notification.module");
 let CommentModule = class CommentModule {
 };
 exports.CommentModule = CommentModule;
 exports.CommentModule = CommentModule = __decorate([
     (0, common_1.Module)({
-        imports: [typeorm_1.TypeOrmModule.forFeature([comment_entity_1.Comment, reply_entity_1.Reply, homefeed_entity_1.Homefeed])],
+        imports: [
+            typeorm_1.TypeOrmModule.forFeature([comment_entity_1.Comment, reply_entity_1.Reply, homefeed_entity_1.Homefeed, profileuser_entity_1.ProfileUser]),
+            homefeed_module_1.HomefeedModule,
+            notification_module_1.NotificationModule,
+        ],
         providers: [comment_service_1.CommentService],
         controllers: [comment_controller_1.CommentController],
     })

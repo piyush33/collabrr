@@ -73,6 +73,8 @@ export declare class HomefeedService {
         qb: SelectQueryBuilder<Homefeed>;
         me: ProfileUser;
     }>;
+    visibleCardIds(orgId: number, username: string, ids: number[]): Promise<Set<number>>;
+    assertCanSeeCard(cardId: number, username: string): Promise<Homefeed>;
     assertMember(activeOrgId: number, username: string): Promise<void>;
     assertLayerAccess(activeOrgId: number, username: string, layerId: number): Promise<{
         me: ProfileUser;

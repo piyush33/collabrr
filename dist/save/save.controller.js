@@ -14,50 +14,54 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SaveController = void 0;
 const common_1 = require("@nestjs/common");
-const save_service_1 = require("./save.service");
+const card_interactions_service_1 = require("../homefeed/card-interactions.service");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let SaveController = class SaveController {
-    constructor(saveService) {
-        this.saveService = saveService;
+    constructor(interactions) {
+        this.interactions = interactions;
     }
-    async saveItem(username, homefeedItemId) {
-        return this.saveService.saveItem(username, homefeedItemId);
+    async add(username, cardId) {
+        const stats = await this.interactions.set('save', cardId, username, true);
+        return { hasSaved: true, stats };
     }
-    async hasSaved(username, homefeedItemId) {
-        const hasSaved = await this.saveService.hasSaved(username, homefeedItemId);
-        return { hasSaved };
+    async state(username, cardId) {
+        return { hasSaved: await this.interactions.has('save', cardId, username) };
     }
-    async unSaveHomefeedItem(username, homefeedItemId) {
-        console.log(`Received request to unlike homefeed item. Username: ${username}, HomefeedItemId: ${homefeedItemId}`);
-        await this.saveService.unSaveItem(username, homefeedItemId);
+    async remove(username, cardId) {
+        const stats = await this.interactions.set('save', cardId, username, false);
+        return { hasSaved: false, stats };
     }
 };
 exports.SaveController = SaveController;
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Post)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], SaveController.prototype, "saveItem", null);
+], SaveController.prototype, "add", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Get)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], SaveController.prototype, "hasSaved", null);
+], SaveController.prototype, "state", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Delete)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], SaveController.prototype, "unSaveHomefeedItem", null);
+], SaveController.prototype, "remove", null);
 exports.SaveController = SaveController = __decorate([
     (0, common_1.Controller)('saves'),
-    __metadata("design:paramtypes", [save_service_1.SaveService])
+    __metadata("design:paramtypes", [card_interactions_service_1.CardInteractionsService])
 ], SaveController);
 //# sourceMappingURL=save.controller.js.map

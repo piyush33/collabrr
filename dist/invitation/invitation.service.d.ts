@@ -29,12 +29,12 @@ export declare class InvitationService {
     private sendInviteEmail;
     createOrgInvite(orgId: number, inviterUserId: number, dto: CreateOrgInviteDto): Promise<Invitation>;
     createLayerInvite(layerId: number, inviterUserId: number, dto: CreateLayerInviteDto): Promise<Invitation>;
-    listOrgInvites(orgId: number): Promise<Invitation[]>;
-    listLayerInvites(layerId: number): Promise<Invitation[]>;
+    listOrgInvites(orgId: number, requesterUserId: number): Promise<Invitation[]>;
+    listLayerInvites(layerId: number, requesterUserId: number): Promise<Invitation[]>;
     revoke(inviteId: number, requesterUserId: number): Promise<Invitation>;
     resend(inviteId: number, requesterUserId: number, hours?: number): Promise<Invitation>;
     previewByToken(token: string): Promise<Invitation>;
-    accept(token: string, acceptorProfileUserId: number): Promise<{
+    accept(token: string, acceptorProfileUserId: number, acceptorEmail: string | null): Promise<{
         ok: boolean;
     }>;
 }

@@ -37,20 +37,27 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthService = void 0;
 const common_1 = require("@nestjs/common");
+const crypto_1 = require("crypto");
+const typeorm_1 = require("typeorm");
+const typeorm_2 = require("@nestjs/typeorm");
+const mail_service_1 = require("../common/mail/mail.service");
 const jwt_1 = require("@nestjs/jwt");
 const users_service_1 = require("../users/users.service");
 const user_entity_1 = require("../users/user.entity");
 const bcrypt = __importStar(require("bcryptjs"));
 const profileusers_service_1 = require("../profileusers/profileusers.service");
-const typeorm_1 = require("typeorm");
-const typeorm_2 = require("@nestjs/typeorm");
+const typeorm_3 = require("typeorm");
+const typeorm_4 = require("@nestjs/typeorm");
 const profileuser_entity_1 = require("../profileusers/profileuser.entity");
 let AuthService = class AuthService {
-    constructor(usersService, jwtService, profileusersService, profileRepo) {
+    constructor(usersService, jwtService, profileusersService, profileRepo, db, mail) {
         this.usersService = usersService;
         this.jwtService = jwtService;
         this.profileusersService = profileusersService;
         this.profileRepo = profileRepo;
+        this.db = db;
+        this.mail = mail;
+        this.hash = (t) => (0, crypto_1.createHash)('sha256').update(t).digest('hex');
     }
     async ensureProfileUser(name, username, email) {
         let profile = await this.profileRepo.findOne({ where: { username } });
@@ -92,6 +99,11 @@ let AuthService = class AuthService {
             newUser.username = username;
             user = await this.usersService.create(newUser);
         }
+        if (!user.emailVerifiedAt) {
+            await this.db.query(`UPDATE "user" SET "emailVerifiedAt" = now(), password = CASE WHEN "emailVerifiedAt" IS NULL THEN NULL ELSE password END,
+           "verifyTokenHash" = NULL, "verifyTokenExpires" = NULL WHERE id = $1`, [user.id]);
+            user.emailVerifiedAt = new Date();
+        }
         await this.ensureProfileUser(user.name, user.username, user.email);
         return user;
     }
@@ -125,18 +137,50 @@ let AuthService = class AuthService {
         user.password = await bcrypt.hash(userDto.password, 10);
         const created = await this.usersService.create(user);
         await this.ensureProfileUser(created.name, created.username, created.email);
+        await this.sendVerification(created.id).catch(() => undefined);
         const { password: _hash, ...safe } = created;
         void _hash;
         return safe;
+    }
+    async sendVerification(userId) {
+        const [u] = await this.db.query(`SELECT id, email, name, "emailVerifiedAt" FROM "user" WHERE id = $1`, [userId]);
+        if (!u)
+            throw new common_1.BadRequestException('Account not found');
+        if (u.emailVerifiedAt)
+            return { verified: true };
+        const token = (0, crypto_1.randomBytes)(24).toString('hex');
+        await this.db.query(`UPDATE "user" SET "verifyTokenHash" = $2, "verifyTokenExpires" = now() + interval '48 hours' WHERE id = $1`, [u.id, this.hash(token)]);
+        await this.mail.send(u.email, 'Confirm your email for Collabrr', `Hi ${u.name || 'there'}, confirm this is your email address. Some workspaces only let in people with a confirmed company email.`, {
+            label: 'Confirm email',
+            url: `${this.mail.appOrigin()}/verify-email?token=${token}`,
+        });
+        return { sent: true };
+    }
+    async verifyEmail(token) {
+        if (!token || typeof token !== 'string')
+            throw new common_1.BadRequestException('Missing token');
+        const rows = await this.db.query(`UPDATE "user" SET "emailVerifiedAt" = now(), "verifyTokenHash" = NULL, "verifyTokenExpires" = NULL
+       WHERE "verifyTokenHash" = $1 AND "verifyTokenExpires" > now() RETURNING id, email`, [this.hash(token)]);
+        const row = Array.isArray(rows[0]) ? rows[0][0] : rows[0];
+        if (!row)
+            throw new common_1.BadRequestException('This link is invalid or has expired. Send a new one.');
+        return { verified: true, email: row.email };
+    }
+    async accountStatus(userId) {
+        const [u] = await this.db.query(`SELECT email, "emailVerifiedAt" FROM "user" WHERE id = $1`, [userId]);
+        return { email: u?.email ?? null, emailVerified: !!u?.emailVerifiedAt };
     }
 };
 exports.AuthService = AuthService;
 exports.AuthService = AuthService = __decorate([
     (0, common_1.Injectable)(),
-    __param(3, (0, typeorm_2.InjectRepository)(profileuser_entity_1.ProfileUser)),
+    __param(3, (0, typeorm_4.InjectRepository)(profileuser_entity_1.ProfileUser)),
+    __param(4, (0, typeorm_2.InjectDataSource)()),
     __metadata("design:paramtypes", [users_service_1.UsersService,
         jwt_1.JwtService,
         profileusers_service_1.ProfileusersService,
-        typeorm_1.Repository])
+        typeorm_3.Repository,
+        typeorm_1.DataSource,
+        mail_service_1.MailService])
 ], AuthService);
 //# sourceMappingURL=auth.service.js.map

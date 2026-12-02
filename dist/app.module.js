@@ -28,6 +28,9 @@ const s3_module_1 = require("./s3/s3.module");
 const organization_module_1 = require("./organization/organization.module");
 const invitation_module_1 = require("./invitation/invitation.module");
 const ai_usage_module_1 = require("./ai-usage/ai-usage.module");
+const core_1 = require("@nestjs/core");
+const access_guard_1 = require("./common/auth/access.guard");
+const mail_module_1 = require("./common/mail/mail.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -48,9 +51,9 @@ exports.AppModule = AppModule = __decorate([
                     database: configService.get('DB_NAME'),
                     autoLoadEntities: true,
                     synchronize: true,
-                    ssl: {
-                        rejectUnauthorized: false,
-                    },
+                    ssl: configService.get('DB_SSL') === 'false'
+                        ? false
+                        : { rejectUnauthorized: false },
                 }),
                 inject: [config_1.ConfigService],
             }),
@@ -70,9 +73,13 @@ exports.AppModule = AppModule = __decorate([
             invitation_module_1.InvitationModule,
             leads_module_1.LeadsModule,
             ai_usage_module_1.AiUsageModule,
+            mail_module_1.MailModule,
         ],
         controllers: [app_controller_1.AppController],
-        providers: [app_service_1.AppService],
+        providers: [
+            app_service_1.AppService,
+            { provide: core_1.APP_GUARD, useClass: access_guard_1.AccessGuard },
+        ],
     })
 ], AppModule);
 //# sourceMappingURL=app.module.js.map

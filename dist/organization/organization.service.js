@@ -56,7 +56,7 @@ let OrganizationService = class OrganizationService {
         if (!user)
             throw new common_1.NotFoundException('ProfileUser not found');
         const ms = await this.memberRepo.find({
-            where: { user: { id: user.id } },
+            where: { user: { id: user.id }, isActive: true },
             relations: ['organization'],
             order: { id: 'DESC' },
         });
@@ -103,10 +103,13 @@ let OrganizationService = class OrganizationService {
             .match(/@([^@]+)$/);
         return m?.[1] || '';
     }
-    async discoverByEmail(email) {
+    async discoverByEmail(email, userId) {
         const domain = this.extractDomain(email);
         if (!domain)
             throw new common_1.BadRequestException('Invalid email');
+        const authUser = await this.usersService.findOneByUsernameOrEmail(email);
+        if (!authUser?.emailVerifiedAt || (userId && authUser.id !== userId))
+            return [];
         const qb = this.orgRepo.createQueryBuilder('org');
         qb.where('org.joinPolicy = :p', { p: organization_entity_1.JoinPolicy.DOMAIN }).andWhere(':domain = ANY(org.allowedDomains)', { domain });
         const rows = await qb.getMany();
@@ -129,15 +132,24 @@ let OrganizationService = class OrganizationService {
         if (org.joinPolicy === organization_entity_1.JoinPolicy.INVITE_ONLY) {
             throw new common_1.ForbiddenException('This workspace requires an invitation');
         }
-        if (org.joinPolicy === organization_entity_1.JoinPolicy.OPEN) {
-            await this.memberRepo.save(this.memberRepo.create({
-                organization: org,
-                user: profile,
-                role: organization_member_entity_1.OrgRole.MEMBER,
-                isActive: true,
-            }));
+        const join = async () => {
+            if (already) {
+                already.isActive = true;
+                already.role = organization_member_entity_1.OrgRole.MEMBER;
+                await this.memberRepo.save(already);
+            }
+            else {
+                await this.memberRepo.save(this.memberRepo.create({
+                    organization: org,
+                    user: profile,
+                    role: organization_member_entity_1.OrgRole.MEMBER,
+                    isActive: true,
+                }));
+            }
             return { ok: true };
-        }
+        };
+        if (org.joinPolicy === organization_entity_1.JoinPolicy.OPEN)
+            return join();
         if (org.joinPolicy === organization_entity_1.JoinPolicy.DOMAIN) {
             const authUser = await this.usersService.findOneByUsernameOrEmail(jwtUser.username);
             const email = authUser?.email;
@@ -149,13 +161,9 @@ let OrganizationService = class OrganizationService {
                 .includes(domain);
             if (!ok)
                 throw new common_1.ForbiddenException('Your email domain is not allowed for this workspace');
-            await this.memberRepo.save(this.memberRepo.create({
-                organization: org,
-                user: profile,
-                role: organization_member_entity_1.OrgRole.MEMBER,
-                isActive: true,
-            }));
-            return { ok: true };
+            if (!authUser?.emailVerifiedAt)
+                throw new common_1.ForbiddenException('Confirm your email first: we sent you a link');
+            return join();
         }
         throw new common_1.ForbiddenException('Unsupported join policy');
     }

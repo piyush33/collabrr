@@ -17,6 +17,7 @@ export declare class Invitation {
     organization?: Organization;
     layer?: LinkedCardLayer;
     email: string;
+    role?: string | null;
     invitedBy?: ProfileUser;
     token: string;
     expiresAt: Date;

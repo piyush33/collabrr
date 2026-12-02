@@ -16,6 +16,7 @@ exports.ArtifactShareController = void 0;
 const common_1 = require("@nestjs/common");
 const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
 const homefeed_service_1 = require("./homefeed.service");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let ArtifactShareController = class ArtifactShareController {
     constructor(homefeed) {
         this.homefeed = homefeed;
@@ -72,6 +73,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], ArtifactShareController.prototype, "unshare", null);
 __decorate([
+    (0, access_decorators_1.Public)(),
     (0, common_1.Get)('public/artifacts/:token'),
     __param(0, (0, common_1.Param)('token')),
     __metadata("design:type", Function),

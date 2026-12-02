@@ -41,4 +41,11 @@ export class Conversation {
 
   @Column({ type: 'timestamptz', nullable: true })
   lastMessageAt?: Date;
+
+  /** When each side last opened the conversation (for unread). */
+  @Column({ type: 'timestamptz', nullable: true })
+  user1ReadAt?: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  user2ReadAt?: Date | null;
 }

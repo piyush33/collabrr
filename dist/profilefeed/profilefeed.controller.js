@@ -17,25 +17,17 @@ const common_1 = require("@nestjs/common");
 const profilefeed_service_1 = require("./profilefeed.service");
 const create_profilefeed_item_dto_1 = require("../dto/create-profilefeed-item.dto");
 const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let ProfileFeedController = class ProfileFeedController {
     constructor(profileFeedService) {
         this.profileFeedService = profileFeedService;
     }
-    async findAll(orgId) {
-        return this.profileFeedService.findAll(orgId);
-    }
-    async findOne(orgId, id) {
-        return this.profileFeedService.findOne(orgId, id);
-    }
-    async findAllByFeedType(orgId, subjectUsername, feedType, req) {
+    async findAllByFeedType(orgId, subjectUsername, feedType, req, limit, offset) {
         const viewerUsername = req.user.username;
-        return this.profileFeedService.findAllByFeedType(Number(orgId), subjectUsername, feedType, viewerUsername);
+        return this.profileFeedService.findAllByFeedType(Number(orgId), subjectUsername, feedType, viewerUsername, { limit: Number(limit) || undefined, offset: Number(offset) || 0 });
     }
     async create(orgId, username, feedType, createFeedItemDto) {
         return this.profileFeedService.create(orgId, username, createFeedItemDto, feedType);
-    }
-    async update(orgId, id, updateFeedItemDto) {
-        return this.profileFeedService.update(orgId, id, updateFeedItemDto);
     }
     async deleteProfileFeedItem(orgId, username, feedType, id) {
         await this.profileFeedService.delete(orgId, username, id, feedType);
@@ -43,31 +35,19 @@ let ProfileFeedController = class ProfileFeedController {
 };
 exports.ProfileFeedController = ProfileFeedController;
 __decorate([
-    (0, common_1.Get)(),
-    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number]),
-    __metadata("design:returntype", Promise)
-], ProfileFeedController.prototype, "findAll", null);
-__decorate([
-    (0, common_1.Get)('item/:id'),
-    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('id', common_1.ParseIntPipe)),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Number]),
-    __metadata("design:returntype", Promise)
-], ProfileFeedController.prototype, "findOne", null);
-__decorate([
     (0, common_1.Get)(':username/:feedType'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
     __param(2, (0, common_1.Param)('feedType')),
     __param(3, (0, common_1.Req)()),
+    __param(4, (0, common_1.Query)('limit')),
+    __param(5, (0, common_1.Query)('offset')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, String, Object]),
+    __metadata("design:paramtypes", [Number, String, String, Object, String, String]),
     __metadata("design:returntype", Promise)
 ], ProfileFeedController.prototype, "findAllByFeedType", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Post)(':username/:feedType'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
@@ -78,15 +58,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], ProfileFeedController.prototype, "create", null);
 __decorate([
-    (0, common_1.Put)('item/:id'),
-    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('id', common_1.ParseIntPipe)),
-    __param(2, (0, common_1.Body)()),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Number, Object]),
-    __metadata("design:returntype", Promise)
-], ProfileFeedController.prototype, "update", null);
-__decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Delete)(':username/:feedType/:id'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),

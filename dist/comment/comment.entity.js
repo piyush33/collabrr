@@ -38,9 +38,15 @@ __decorate([
     __metadata("design:type", organization_entity_1.Organization)
 ], Comment.prototype, "organization", void 0);
 __decorate([
-    (0, typeorm_1.ManyToOne)(() => homefeed_entity_1.Homefeed, (homefeed) => homefeed.comments),
+    (0, typeorm_1.ManyToOne)(() => homefeed_entity_1.Homefeed, (homefeed) => homefeed.comments, {
+        onDelete: 'CASCADE',
+    }),
     __metadata("design:type", homefeed_entity_1.Homefeed)
 ], Comment.prototype, "homefeedItem", void 0);
+__decorate([
+    (0, typeorm_1.CreateDateColumn)({ type: 'timestamptz' }),
+    __metadata("design:type", Date)
+], Comment.prototype, "createdAt", void 0);
 __decorate([
     (0, typeorm_1.OneToMany)(() => reply_entity_1.Reply, (reply) => reply.comment, { cascade: true }),
     __metadata("design:type", Array)

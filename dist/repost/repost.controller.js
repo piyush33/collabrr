@@ -14,50 +14,56 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.RepostController = void 0;
 const common_1 = require("@nestjs/common");
-const repost_service_1 = require("./repost.service");
+const card_interactions_service_1 = require("../homefeed/card-interactions.service");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let RepostController = class RepostController {
-    constructor(repostService) {
-        this.repostService = repostService;
+    constructor(interactions) {
+        this.interactions = interactions;
     }
-    async repostItem(username, homefeedItemId) {
-        return this.repostService.repostItem(username, homefeedItemId);
+    async add(username, cardId) {
+        const stats = await this.interactions.set('repost', cardId, username, true);
+        return { hasReposted: true, stats };
     }
-    async hasReposted(username, homefeedItemId) {
-        const hasReposted = await this.repostService.hasReposted(username, homefeedItemId);
-        return { hasReposted };
+    async state(username, cardId) {
+        return {
+            hasReposted: await this.interactions.has('repost', cardId, username),
+        };
     }
-    async unRepostHomefeedItem(username, homefeedItemId) {
-        console.log(`Received request to unlike homefeed item. Username: ${username}, HomefeedItemId: ${homefeedItemId}`);
-        await this.repostService.unRepostItem(username, homefeedItemId);
+    async remove(username, cardId) {
+        const stats = await this.interactions.set('repost', cardId, username, false);
+        return { hasReposted: false, stats };
     }
 };
 exports.RepostController = RepostController;
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Post)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], RepostController.prototype, "repostItem", null);
+], RepostController.prototype, "add", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Get)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], RepostController.prototype, "hasReposted", null);
+], RepostController.prototype, "state", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Delete)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], RepostController.prototype, "unRepostHomefeedItem", null);
+], RepostController.prototype, "remove", null);
 exports.RepostController = RepostController = __decorate([
     (0, common_1.Controller)('reposts'),
-    __metadata("design:paramtypes", [repost_service_1.RepostService])
+    __metadata("design:paramtypes", [card_interactions_service_1.CardInteractionsService])
 ], RepostController);
 //# sourceMappingURL=repost.controller.js.map

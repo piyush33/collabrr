@@ -32,9 +32,15 @@ __decorate([
     __metadata("design:type", String)
 ], Reply.prototype, "reply", void 0);
 __decorate([
-    (0, typeorm_1.ManyToOne)(() => comment_entity_1.Comment, (comment) => comment.replies),
+    (0, typeorm_1.ManyToOne)(() => comment_entity_1.Comment, (comment) => comment.replies, {
+        onDelete: 'CASCADE',
+    }),
     __metadata("design:type", comment_entity_1.Comment)
 ], Reply.prototype, "comment", void 0);
+__decorate([
+    (0, typeorm_1.CreateDateColumn)({ type: 'timestamptz' }),
+    __metadata("design:type", Date)
+], Reply.prototype, "createdAt", void 0);
 exports.Reply = Reply = __decorate([
     (0, typeorm_1.Entity)()
 ], Reply);

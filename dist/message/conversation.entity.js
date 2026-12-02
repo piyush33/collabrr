@@ -52,6 +52,14 @@ __decorate([
     (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true }),
     __metadata("design:type", Date)
 ], Conversation.prototype, "lastMessageAt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true }),
+    __metadata("design:type", Date)
+], Conversation.prototype, "user1ReadAt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true }),
+    __metadata("design:type", Date)
+], Conversation.prototype, "user2ReadAt", void 0);
 exports.Conversation = Conversation = __decorate([
     (0, typeorm_1.Entity)()
 ], Conversation);

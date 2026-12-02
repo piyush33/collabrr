@@ -37,6 +37,10 @@ async function bootstrap() {
                 'https://collabrr.io',
                 'https://web.postman.co',
                 'https://postman.com',
+                ...(process.env.CORS_EXTRA_ORIGINS ?? '')
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
             ];
             if (!origin || allowlist.includes(origin))
                 return cb(null, true);
@@ -56,7 +60,7 @@ async function bootstrap() {
         credentials: false,
         maxAge: 86400,
     });
-    await app.listen(3000);
+    await app.listen(Number(process.env.APP_PORT) || 3000);
 }
 bootstrap();
 //# sourceMappingURL=main.js.map

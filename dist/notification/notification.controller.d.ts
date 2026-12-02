@@ -2,8 +2,7 @@ import { NotificationService } from './notification.service';
 export declare class NotificationController {
     private readonly notificationService;
     constructor(notificationService: NotificationService);
-    getOrgUserNotifications(orgId: number, username: string): Promise<import("./notification.entity").Notification[]>;
-    getLayerUserNotifications(layerId: number, username: string): Promise<import("./notification.entity").Notification[]>;
+    getOrgUserNotifications(orgId: number, username: string, before?: string): Promise<any>;
     unreadCount(orgId: string, username: string): Promise<{
         count: number;
     }>;

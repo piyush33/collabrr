@@ -12,6 +12,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DesignPartnerRequest } from './design-partner-request.entity';
+import { Public, ActsAs, SkipOrgCheck } from '../common/auth/access.decorators';
 
 const TEAM_SIZES = ['<20', '20-50', '51-200', '200+'];
 const TIME_ZONES = ['1', '2', '3+'];
@@ -46,6 +47,7 @@ export class LeadsController {
     return recent.length > MAX_PER_WINDOW;
   }
 
+  @Public()
   @Post()
   @HttpCode(201)
   async create(@Body() body: Record<string, unknown>, @Req() req: any) {

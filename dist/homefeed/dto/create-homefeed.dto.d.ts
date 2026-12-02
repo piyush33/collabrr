@@ -11,9 +11,11 @@ export declare class CreateHomefeedDto {
     visibility?: Visibility;
     layerId?: number;
     layerKey?: number;
+    newSpace?: boolean;
     teamId?: number;
     allowedMemberIds?: number[];
     lock?: boolean;
+    privacy?: boolean;
     phase?: Phase;
     roleTypes?: RoleType[];
 }

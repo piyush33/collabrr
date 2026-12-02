@@ -15,15 +15,14 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.NotificationController = void 0;
 const common_1 = require("@nestjs/common");
 const notification_service_1 = require("./notification.service");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let NotificationController = class NotificationController {
     constructor(notificationService) {
         this.notificationService = notificationService;
     }
-    async getOrgUserNotifications(orgId, username) {
-        return this.notificationService.getOrgUserNotifications(orgId, username);
-    }
-    async getLayerUserNotifications(layerId, username) {
-        return this.notificationService.getLayerUserNotifications(layerId, username);
+    async getOrgUserNotifications(orgId, username, before) {
+        const b = Number(before);
+        return this.notificationService.list(orgId, username, Number.isInteger(b) && b > 0 ? b : undefined);
     }
     unreadCount(orgId, username) {
         return this.notificationService
@@ -43,22 +42,17 @@ let NotificationController = class NotificationController {
 };
 exports.NotificationController = NotificationController;
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Get)('orgs/:orgId/notifications/user/:username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Query)('before')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String]),
+    __metadata("design:paramtypes", [Number, String, String]),
     __metadata("design:returntype", Promise)
 ], NotificationController.prototype, "getOrgUserNotifications", null);
 __decorate([
-    (0, common_1.Get)('layers/:layerId/notifications/user/:username'),
-    __param(0, (0, common_1.Param)('layerId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('username')),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String]),
-    __metadata("design:returntype", Promise)
-], NotificationController.prototype, "getLayerUserNotifications", null);
-__decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Get)('orgs/:orgId/notifications/user/:username/unread-count'),
     __param(0, (0, common_1.Param)('orgId')),
     __param(1, (0, common_1.Param)('username')),
@@ -67,6 +61,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], NotificationController.prototype, "unreadCount", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Post)('orgs/:orgId/notifications/user/:username/mark-all-read'),
     __param(0, (0, common_1.Param)('orgId')),
     __param(1, (0, common_1.Param)('username')),
@@ -75,6 +70,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], NotificationController.prototype, "markAllRead", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Post)('orgs/:orgId/notifications/:id/mark-read/:username'),
     __param(0, (0, common_1.Param)('orgId')),
     __param(1, (0, common_1.Param)('id')),

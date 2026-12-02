@@ -7,6 +7,7 @@ import { ProfileUser } from 'src/profileusers/profileuser.entity';
 import { OrganizationService } from './organization.service';
 import { OrganizationController } from './organization.controller';
 import { UsersModule } from 'src/users/users.module';
+import { OrgMembersService } from './org-members.service';
 
 @Module({
   imports: [
@@ -14,7 +15,7 @@ import { UsersModule } from 'src/users/users.module';
     UsersModule,
   ],
   controllers: [OrganizationController],
-  providers: [OrganizationService],
+  providers: [OrganizationService, OrgMembersService],
   exports: [OrganizationService],
 })
 export class OrganizationModule {}

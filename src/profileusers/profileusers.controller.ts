@@ -18,111 +18,103 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ProfileusersService } from './profileusers.service';
 import { ProfileUser } from './profileuser.entity';
 import { FollowerDto, FollowingDto } from 'src/dto/profileuser.dto';
+import { FollowService } from './follow.service';
+import { ActsAs } from '../common/auth/access.decorators';
 
-// @UseGuards(JwtAuthGuard)  // when you wire auth
 @Controller('orgs/:orgId/profileusers')
 export class ProfileusersController {
-  constructor(private readonly usersService: ProfileusersService) {}
+  constructor(
+    private readonly usersService: ProfileusersService,
+    private readonly follows: FollowService,
+  ) {}
 
+  /** A member's public profile, with follow counts and how they relate to you. */
   @Get(':username')
-  findOne(
+  async findOne(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
-  ): Promise<ProfileUser> {
-    return this.usersService.findOne(orgId, username);
+    @Req() req: any,
+  ) {
+    const p = await this.usersService.findOne(orgId, username);
+    const [rel, activity] = await Promise.all([
+      this.follows.relationship(orgId, req.user.username, username),
+      this.follows.activity(orgId, req.user.username, username),
+    ]);
+    return {
+      id: p.id,
+      username: p.username,
+      name: p.name,
+      tagline: p.tagline,
+      image: p.image,
+      bio: p.bio ?? null,
+      location: p.location ?? null,
+      website: p.website ?? null,
+      ...rel,
+      ...activity,
+    };
   }
 
-  @Post()
-  create(
-    @Param('orgId', ParseIntPipe) orgId: number,
-    @Body() createUserDto: Partial<ProfileUser>,
-  ): Promise<ProfileUser> {
-    // Org join is usually handled elsewhere (invites). We still accept orgId for symmetry.
-    return this.usersService.create(orgId, createUserDto);
-  }
-
-  /** Edit your own profile (identity from the JWT; only profile fields). */
-  @UseGuards(JwtAuthGuard)
+  /** Edit your own profile (only profile fields). */
+  @ActsAs('username')
   @Put(':username')
   update(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
     @Body() body: Record<string, unknown>,
-    @Req() req: any,
   ): Promise<ProfileUser> {
-    const me = req?.user?.username;
-    if (!me) throw new UnauthorizedException();
-    if (me !== username)
-      throw new ForbiddenException('You can only edit your own profile');
     return this.usersService.updateProfile(orgId, username, body ?? {});
   }
 
-  // ----- Followers / Following (scoped to :orgId) -----
+  // ----- Following (the follower is always you) -----
 
-  @Post(':username/followers')
-  async addFollower(
+  /** Follow :username. */
+  @Post(':username/follow')
+  follow(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
-    @Body() followerDto: FollowerDto,
-  ): Promise<FollowerDto> {
-    return this.usersService.addFollower(orgId, username, followerDto);
+    @Req() req: any,
+  ) {
+    return this.follows.follow(orgId, req.user.username, username);
   }
 
-  @Post(':username/following')
-  async addFollowing(
+  /** Unfollow :username. */
+  @Delete(':username/follow')
+  unfollow(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
-    @Body() followingDto: FollowingDto,
-  ): Promise<FollowingDto> {
-    return this.usersService.addFollowing(orgId, username, followingDto);
+    @Req() req: any,
+  ) {
+    return this.follows.unfollow(orgId, req.user.username, username);
   }
 
+  /** Remove :follower from your followers. */
+  @ActsAs('username')
+  @Delete(':username/followers/:follower')
+  removeFollower(
+    @Param('orgId', ParseIntPipe) orgId: number,
+    @Param('username') username: string,
+    @Param('follower') follower: string,
+  ) {
+    return this.follows.removeFollower(orgId, username, follower);
+  }
+
+  /** Who follows :username (active members), each relative to you. */
   @Get(':username/followers')
-  async getFollowers(
+  followers(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
-  ): Promise<FollowerDto[]> {
-    return this.usersService.getFollowers(orgId, username);
+    @Req() req: any,
+  ) {
+    return this.follows.list(orgId, req.user.username, username, 'followers');
   }
 
+  /** Who :username follows (active members), each relative to you. */
   @Get(':username/following')
-  async getFollowing(
+  following(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
-  ): Promise<FollowingDto[]> {
-    return this.usersService.getFollowing(orgId, username);
-  }
-
-  @Delete(':username/following/:followingId')
-  async removeFollowing(
-    @Param('orgId', ParseIntPipe) orgId: number,
-    @Param('username') username: string,
-    @Param('followingId', ParseIntPipe) followingId: number,
-  ): Promise<void> {
-    return this.usersService.removeFollowing(orgId, username, followingId);
-  }
-
-  @Delete(':username/followers/:followerId')
-  async removeFollower(
-    @Param('orgId', ParseIntPipe) orgId: number,
-    @Param('username') username: string,
-    @Param('followerId', ParseIntPipe) followerId: number,
-  ): Promise<void> {
-    return this.usersService.removeFollower(orgId, username, followerId);
-  }
-
-  @Patch(':username/followers/:followerId')
-  async updateFollowerStatus(
-    @Param('orgId', ParseIntPipe) orgId: number,
-    @Param('username') username: string,
-    @Param('followerId', ParseIntPipe) followerId: number,
-    @Body('isFollowing') isFollowing: boolean,
-  ): Promise<FollowerDto> {
-    return this.usersService.updateFollowerStatus(
-      orgId,
-      username,
-      followerId,
-      isFollowing,
-    );
+    @Req() req: any,
+  ) {
+    return this.follows.list(orgId, req.user.username, username, 'following');
   }
 }

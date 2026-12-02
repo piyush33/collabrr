@@ -17,6 +17,7 @@ const homefeed_entity_1 = require("../homefeed/homefeed.entity");
 const organization_member_entity_1 = require("../organization/organization-member.entity");
 const layer_member_entity_1 = require("../homefeed/layer-member.entity");
 const organization_entity_1 = require("../organization/organization.entity");
+const linked_card_layer_entity_1 = require("../homefeed/linked-card-layer.entity");
 let NotificationModule = class NotificationModule {
 };
 exports.NotificationModule = NotificationModule;
@@ -30,6 +31,7 @@ exports.NotificationModule = NotificationModule = __decorate([
                 organization_entity_1.Organization,
                 organization_member_entity_1.OrganizationMember,
                 layer_member_entity_1.LayerMember,
+                linked_card_layer_entity_1.LinkedCardLayer,
             ]),
         ],
         controllers: [notification_controller_1.NotificationController],

@@ -9,8 +9,7 @@ export declare class HomefeedController {
     getHomeFeed(orgId: number, username: string, limit?: string): Promise<Homefeed[]>;
     findOne(orgId: number, id: number, username: string): Promise<Homefeed>;
     create(orgId: number, username: string, body: CreateBody): Promise<Homefeed>;
-    update(orgId: number, id: number, username: string, patch: Partial<Homefeed>): Promise<void>;
     remove(orgId: number, id: number, username: string): Promise<void>;
-    getLayerCards(orgId: number, layerId: number, username: string, limit?: string): Promise<Homefeed[]>;
+    getLayerCards(orgId: number, layerId: number, req: any, limit?: string): Promise<Homefeed[]>;
 }
 export {};

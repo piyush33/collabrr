@@ -11,5 +11,6 @@ export declare class OrganizationMember {
     organization: Organization;
     user: ProfileUser;
     role: OrgRole;
+    joinedAt: Date;
     isActive: boolean;
 }

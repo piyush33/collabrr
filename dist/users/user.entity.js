@@ -34,6 +34,18 @@ __decorate([
     (0, typeorm_1.Column)({ nullable: true }),
     __metadata("design:type", String)
 ], User.prototype, "password", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true }),
+    __metadata("design:type", Date)
+], User.prototype, "emailVerifiedAt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 64, nullable: true, select: false }),
+    __metadata("design:type", String)
+], User.prototype, "verifyTokenHash", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true, select: false }),
+    __metadata("design:type", Date)
+], User.prototype, "verifyTokenExpires", void 0);
 exports.User = User = __decorate([
     (0, typeorm_1.Entity)()
 ], User);

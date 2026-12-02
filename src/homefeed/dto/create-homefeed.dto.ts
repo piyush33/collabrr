@@ -24,6 +24,8 @@ export class CreateHomefeedDto {
   // link the card to a layer by id or key
   @IsOptional() @IsNumber() layerId?: number;
   @IsOptional() @IsNumber() layerKey?: number;
+  /** Start a new space with this card (the server picks its key). */
+  @IsOptional() @IsBoolean() newSpace?: boolean;
 
   // TEAM visibility helpers
   @IsOptional() @IsNumber() teamId?: number;
@@ -31,6 +33,8 @@ export class CreateHomefeedDto {
 
   // locking
   @IsOptional() @IsBoolean() lock?: boolean; // when true and a layer exists, lock it
+  /** Only the author sees the card. */
+  @IsOptional() @IsBoolean() privacy?: boolean;
   @IsOptional()
   @IsEnum(Phase)
   phase?: Phase;

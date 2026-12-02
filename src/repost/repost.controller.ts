@@ -1,29 +1,55 @@
-import { Controller, Post, Param, Get, Delete } from '@nestjs/common';
-import { RepostService } from './repost.service';
-import { Repost } from './repost.entity';
-import { ProfileUser } from '../profileusers/profileuser.entity';
+// src/repost/repost.controller.ts
+//
+// Reposts act as the signed-in user only (@ActsAs), on cards they can see.
+// One row per person per card (CardInteractionsService); repeats are fine.
+import {
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+} from '@nestjs/common';
+import { CardInteractionsService } from '../homefeed/card-interactions.service';
+import { ActsAs } from '../common/auth/access.decorators';
 
 @Controller('reposts')
 export class RepostController {
-    constructor(private readonly repostService: RepostService) { }
+  constructor(private readonly interactions: CardInteractionsService) {}
 
-    @Post('homefeed/:username/:homefeedItemId')
-    async repostItem(@Param('username') username: string, @Param('homefeedItemId') homefeedItemId: number): Promise<ProfileUser> {
-        return this.repostService.repostItem(username, homefeedItemId);
-    }
+  @ActsAs('username')
+  @Post('homefeed/:username/:homefeedItemId')
+  async add(
+    @Param('username') username: string,
+    @Param('homefeedItemId', ParseIntPipe) cardId: number,
+  ) {
+    const stats = await this.interactions.set('repost', cardId, username, true);
+    return { hasReposted: true, stats };
+  }
 
-    @Get('homefeed/:username/:homefeedItemId')
-    async hasReposted(@Param('username') username: string, @Param('homefeedItemId') homefeedItemId: number): Promise<{ hasReposted: boolean }> {
-        const hasReposted = await this.repostService.hasReposted(username, homefeedItemId);
-        return { hasReposted };
-    }
+  @ActsAs('username')
+  @Get('homefeed/:username/:homefeedItemId')
+  async state(
+    @Param('username') username: string,
+    @Param('homefeedItemId', ParseIntPipe) cardId: number,
+  ) {
+    return {
+      hasReposted: await this.interactions.has('repost', cardId, username),
+    };
+  }
 
-    @Delete('homefeed/:username/:homefeedItemId')
-    async unRepostHomefeedItem(
-        @Param('username') username: string,
-        @Param('homefeedItemId') homefeedItemId: number,
-    ): Promise<void> {
-        console.log(`Received request to unlike homefeed item. Username: ${username}, HomefeedItemId: ${homefeedItemId}`);
-        await this.repostService.unRepostItem(username, homefeedItemId);
-    }
+  @ActsAs('username')
+  @Delete('homefeed/:username/:homefeedItemId')
+  async remove(
+    @Param('username') username: string,
+    @Param('homefeedItemId', ParseIntPipe) cardId: number,
+  ) {
+    const stats = await this.interactions.set(
+      'repost',
+      cardId,
+      username,
+      false,
+    );
+    return { hasReposted: false, stats };
+  }
 }

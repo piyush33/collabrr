@@ -9,12 +9,14 @@ import {
   Put,
   ParseIntPipe,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { HomefeedService } from './homefeed.service';
 import { Homefeed } from './homefeed.entity';
 import { LayerGuard } from './layer.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ActsAs } from '../common/auth/access.decorators';
 
 type CreateBody = Partial<Homefeed> & {
   allowedMemberIds?: number[]; // only used when visibility === 'team'
@@ -29,6 +31,7 @@ export class HomefeedController {
    * Main feed for a user inside an org (visibility-aware).
    * GET /orgs/:orgId/homefeed/user/:username?limit=50
    */
+  @ActsAs('username')
   @Get('user/:username')
   getHomeFeed(
     @Param('orgId', ParseIntPipe) orgId: number,
@@ -44,6 +47,7 @@ export class HomefeedController {
    * GET /orgs/:orgId/homefeed/item/:id/user/:username
    * (If you use JWT, drop username and read from req.user)
    */
+  @ActsAs('username')
   @Get('item/:id/user/:username')
   findOne(
     @Param('orgId', ParseIntPipe) orgId: number,
@@ -58,6 +62,7 @@ export class HomefeedController {
    * POST /orgs/:orgId/homefeed/user/:username
    * Body: { ...homefeedFields, allowedMemberIds?: number[] }
    */
+  @ActsAs('username')
   @Post('user/:username')
   create(
     @Param('orgId', ParseIntPipe) orgId: number,
@@ -70,24 +75,13 @@ export class HomefeedController {
     });
   }
 
-  /**
-   * Update a card’s fields (author-only in the sample service).
-   * PUT /orgs/:orgId/homefeed/item/:id/user/:username
-   */
-  @Put('item/:id/user/:username')
-  update(
-    @Param('orgId', ParseIntPipe) orgId: number,
-    @Param('id', ParseIntPipe) id: number,
-    @Param('username') username: string,
-    @Body() patch: Partial<Homefeed>,
-  ) {
-    return this.homefeedService.update(orgId, id, username, patch);
-  }
+  // Editing a card: PATCH /orgs/:orgId/homefeed/item/:id (artifact-share.controller).
 
   /**
    * Delete a card (author-only in the sample service).
    * DELETE /orgs/:orgId/homefeed/item/:id/user/:username
    */
+  @ActsAs('username')
   @Delete('item/:id/user/:username')
   remove(
     @Param('orgId', ParseIntPipe) orgId: number,
@@ -97,14 +91,16 @@ export class HomefeedController {
     return this.homefeedService.remove(orgId, id, username);
   }
 
-  // @UseGuards(LayerGuard)
+  // Space access is checked by AccessGuard (:layerId); the viewer is the
+  // signed-in user (a ?username= in the URL is ignored).
   @Get('/layers/:layerId/cards')
   getLayerCards(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('layerId', ParseIntPipe) layerId: number,
-    @Query('username') username: string,
+    @Req() req: any,
     @Query('limit') limit?: string,
   ) {
+    const username: string = req.user.username;
     // A space shows all of its cards; `limit` is only applied when asked for.
     const lim = Number(limit) > 0 ? Number(limit) : undefined;
     return this.homefeedService.getLayerFeed(orgId, username, layerId, lim);

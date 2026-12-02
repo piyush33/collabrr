@@ -1,15 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { S3Controller } from './s3.controller';
+import { UploadController } from './s3.controller';
 
-describe('S3Controller', () => {
-  let controller: S3Controller;
+describe('UploadController', () => {
+  let controller: UploadController;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      controllers: [S3Controller],
+      controllers: [UploadController],
     }).compile();
 
-    controller = module.get<S3Controller>(S3Controller);
+    controller = module.get<UploadController>(UploadController);
   });
 
   it('should be defined', () => {

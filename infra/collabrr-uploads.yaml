@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Lets the Collabrr backend (EB instance role) upload card and profile images to the image bucket
+Parameters:
+  InstanceRoleName:
+    Type: String
+    Default: aws-elasticbeanstalk-ec2-role-1
+  BucketName:
+    Type: String
+    Default: opinionthbucket
+Resources:
+  UploadImagesPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: collabrr-upload-images
+      Roles:
+        - !Ref InstanceRoleName
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: s3:PutObject
+            Resource:
+              - !Sub arn:aws:s3:::${BucketName}/feed-items/*
+              - !Sub arn:aws:s3:::${BucketName}/profile-images/*

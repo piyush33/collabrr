@@ -8,9 +8,11 @@ import { ProfileFeedItem } from '../profilefeed/profilefeed-item.entity';
 import { Homefeed } from '../homefeed/homefeed.entity';
 import { Notification } from 'src/notification/notification.entity';
 import { NotificationModule } from 'src/notification/notification.module';
+import { HomefeedModule } from '../homefeed/homefeed.module';
 
 @Module({
   imports: [
+    HomefeedModule,
     TypeOrmModule.forFeature([
       Like,
       ProfileUser,

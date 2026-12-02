@@ -42,7 +42,7 @@ export declare class OrganizationService {
         slug: string;
     }>;
     private extractDomain;
-    discoverByEmail(email: string): Promise<{
+    discoverByEmail(email: string, userId?: number): Promise<{
         id: number;
         name: string;
         slug: string;

@@ -4,4 +4,7 @@ export declare class User {
     username: string;
     email: string;
     password: string;
+    emailVerifiedAt: Date | null;
+    verifyTokenHash: string | null;
+    verifyTokenExpires: Date | null;
 }

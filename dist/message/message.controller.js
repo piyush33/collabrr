@@ -16,85 +16,62 @@ exports.MessageController = void 0;
 const common_1 = require("@nestjs/common");
 const message_service_1 = require("./message.service");
 let MessageController = class MessageController {
-    constructor(messageService) {
-        this.messageService = messageService;
+    constructor(messages) {
+        this.messages = messages;
     }
-    sendOrgMessage(orgId, senderUsername, recipientUsername, content) {
-        return this.messageService.sendOrgMessage(orgId, senderUsername, recipientUsername, content);
+    inbox(orgId, req) {
+        return this.messages.inbox(orgId, req.user.username);
     }
-    getOrgConversationHistory(orgId, user1Username, user2Username) {
-        return this.messageService.getOrgConversationHistory(orgId, user1Username, user2Username);
+    unread(orgId, req) {
+        return this.messages.unread(orgId, req.user.username);
     }
-    getOrgRecentConversations(orgId, username) {
-        return this.messageService.getOrgRecentConversations(orgId, username);
+    thread(orgId, username, before, req) {
+        const b = Number(before);
+        return this.messages.thread(orgId, req.user.username, username, Number.isInteger(b) && b > 0 ? b : undefined);
     }
-    sendLayerMessage(layerId, senderUsername, recipientUsername, content) {
-        return this.messageService.sendLayerMessage(layerId, senderUsername, recipientUsername, content);
-    }
-    getLayerConversationHistory(layerId, user1Username, user2Username) {
-        return this.messageService.getLayerConversationHistory(layerId, user1Username, user2Username);
-    }
-    getLayerRecentConversations(layerId, username) {
-        return this.messageService.getLayerRecentConversations(layerId, username);
+    send(orgId, username, content, req) {
+        return this.messages.send(orgId, req.user.username, username, content);
     }
 };
 exports.MessageController = MessageController;
 __decorate([
-    (0, common_1.Post)('orgs/:orgId/messages/:sender/:recipient'),
+    (0, common_1.Get)(),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('sender')),
-    __param(2, (0, common_1.Param)('recipient')),
-    __param(3, (0, common_1.Body)('content')),
+    __param(1, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, String, String]),
-    __metadata("design:returntype", Promise)
-], MessageController.prototype, "sendOrgMessage", null);
+    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:returntype", void 0)
+], MessageController.prototype, "inbox", null);
 __decorate([
-    (0, common_1.Get)('orgs/:orgId/messages/conversation/:user1/:user2'),
+    (0, common_1.Get)('unread'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('user1')),
-    __param(2, (0, common_1.Param)('user2')),
+    __param(1, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, String]),
-    __metadata("design:returntype", Promise)
-], MessageController.prototype, "getOrgConversationHistory", null);
+    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:returntype", void 0)
+], MessageController.prototype, "unread", null);
 __decorate([
-    (0, common_1.Get)('orgs/:orgId/messages/recent/:username'),
+    (0, common_1.Get)('with/:username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Query)('before')),
+    __param(3, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String]),
-    __metadata("design:returntype", Promise)
-], MessageController.prototype, "getOrgRecentConversations", null);
+    __metadata("design:paramtypes", [Number, String, String, Object]),
+    __metadata("design:returntype", void 0)
+], MessageController.prototype, "thread", null);
 __decorate([
-    (0, common_1.Post)('layers/:layerId/messages/:sender/:recipient'),
-    __param(0, (0, common_1.Param)('layerId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('sender')),
-    __param(2, (0, common_1.Param)('recipient')),
-    __param(3, (0, common_1.Body)('content')),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, String, String]),
-    __metadata("design:returntype", Promise)
-], MessageController.prototype, "sendLayerMessage", null);
-__decorate([
-    (0, common_1.Get)('layers/:layerId/messages/conversation/:user1/:user2'),
-    __param(0, (0, common_1.Param)('layerId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('user1')),
-    __param(2, (0, common_1.Param)('user2')),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, String]),
-    __metadata("design:returntype", Promise)
-], MessageController.prototype, "getLayerConversationHistory", null);
-__decorate([
-    (0, common_1.Get)('layers/:layerId/messages/recent/:username'),
-    __param(0, (0, common_1.Param)('layerId', common_1.ParseIntPipe)),
+    (0, common_1.Post)('with/:username'),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Body)('content')),
+    __param(3, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String]),
-    __metadata("design:returntype", Promise)
-], MessageController.prototype, "getLayerRecentConversations", null);
+    __metadata("design:paramtypes", [Number, String, Object, Object]),
+    __metadata("design:returntype", void 0)
+], MessageController.prototype, "send", null);
 exports.MessageController = MessageController = __decorate([
-    (0, common_1.Controller)(),
+    (0, common_1.Controller)('orgs/:orgId/messages'),
     __metadata("design:paramtypes", [message_service_1.MessageService])
 ], MessageController);
 //# sourceMappingURL=message.controller.js.map

@@ -16,6 +16,7 @@ exports.HomefeedController = void 0;
 const common_1 = require("@nestjs/common");
 const homefeed_service_1 = require("./homefeed.service");
 const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let HomefeedController = class HomefeedController {
     constructor(homefeedService) {
         this.homefeedService = homefeedService;
@@ -33,19 +34,18 @@ let HomefeedController = class HomefeedController {
             allowedMemberIds,
         });
     }
-    update(orgId, id, username, patch) {
-        return this.homefeedService.update(orgId, id, username, patch);
-    }
     remove(orgId, id, username) {
         return this.homefeedService.remove(orgId, id, username);
     }
-    getLayerCards(orgId, layerId, username, limit) {
+    getLayerCards(orgId, layerId, req, limit) {
+        const username = req.user.username;
         const lim = Number(limit) > 0 ? Number(limit) : undefined;
         return this.homefeedService.getLayerFeed(orgId, username, layerId, lim);
     }
 };
 exports.HomefeedController = HomefeedController;
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Get)('user/:username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
@@ -55,6 +55,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], HomefeedController.prototype, "getHomeFeed", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Get)('item/:id/user/:username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('id', common_1.ParseIntPipe)),
@@ -64,6 +65,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], HomefeedController.prototype, "findOne", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Post)('user/:username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
@@ -73,16 +75,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], HomefeedController.prototype, "create", null);
 __decorate([
-    (0, common_1.Put)('item/:id/user/:username'),
-    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('id', common_1.ParseIntPipe)),
-    __param(2, (0, common_1.Param)('username')),
-    __param(3, (0, common_1.Body)()),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Number, String, Object]),
-    __metadata("design:returntype", void 0)
-], HomefeedController.prototype, "update", null);
-__decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Delete)('item/:id/user/:username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('id', common_1.ParseIntPipe)),
@@ -95,10 +88,10 @@ __decorate([
     (0, common_1.Get)('/layers/:layerId/cards'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('layerId', common_1.ParseIntPipe)),
-    __param(2, (0, common_1.Query)('username')),
+    __param(2, (0, common_1.Req)()),
     __param(3, (0, common_1.Query)('limit')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Number, String, String]),
+    __metadata("design:paramtypes", [Number, Number, Object, String]),
     __metadata("design:returntype", void 0)
 ], HomefeedController.prototype, "getLayerCards", null);
 exports.HomefeedController = HomefeedController = __decorate([

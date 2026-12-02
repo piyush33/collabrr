@@ -2,6 +2,7 @@
 import {
   Entity,
   Column,
+  CreateDateColumn,
   PrimaryGeneratedColumn,
   ManyToOne,
   Unique,
@@ -33,6 +34,9 @@ export class OrganizationMember {
 
   @Column({ type: 'enum', enum: OrgRole, default: OrgRole.MEMBER })
   role: OrgRole;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  joinedAt: Date;
 
   @Column({ default: true })
   isActive: boolean;

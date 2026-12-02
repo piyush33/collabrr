@@ -10,32 +10,19 @@ import {
   ParseIntPipe,
   UseGuards,
   Req,
+  Query,
 } from '@nestjs/common';
 import { ProfileFeedService } from './profilefeed.service';
 import { ProfileFeedItemDto } from '../dto/profilefeed-item.dto';
 import { CreateProfileFeedItemDto } from '../dto/create-profilefeed-item.dto';
 import { ProfileFeedItem } from './profilefeed-item.entity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ActsAs } from '../common/auth/access.decorators';
 
 @UseGuards(JwtAuthGuard)
 @Controller('orgs/:orgId/profilefeed')
 export class ProfileFeedController {
   constructor(private readonly profileFeedService: ProfileFeedService) {}
-
-  @Get()
-  async findAll(
-    @Param('orgId', ParseIntPipe) orgId: number,
-  ): Promise<ProfileFeedItem[]> {
-    return this.profileFeedService.findAll(orgId);
-  }
-
-  @Get('item/:id')
-  async findOne(
-    @Param('orgId', ParseIntPipe) orgId: number,
-    @Param('id', ParseIntPipe) id: number,
-  ): Promise<ProfileFeedItem> {
-    return this.profileFeedService.findOne(orgId, id);
-  }
 
   @Get(':username/:feedType')
   async findAllByFeedType(
@@ -43,6 +30,8 @@ export class ProfileFeedController {
     @Param('username') subjectUsername: string,
     @Param('feedType') feedType: string,
     @Req() req: any,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
   ): Promise<ProfileFeedItemDto[]> {
     const viewerUsername = req.user.username;
     return this.profileFeedService.findAllByFeedType(
@@ -50,9 +39,11 @@ export class ProfileFeedController {
       subjectUsername,
       feedType,
       viewerUsername,
+      { limit: Number(limit) || undefined, offset: Number(offset) || 0 },
     );
   }
 
+  @ActsAs('username')
   @Post(':username/:feedType')
   async create(
     @Param('orgId', ParseIntPipe) orgId: number,
@@ -68,15 +59,7 @@ export class ProfileFeedController {
     );
   }
 
-  @Put('item/:id')
-  async update(
-    @Param('orgId', ParseIntPipe) orgId: number,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() updateFeedItemDto: Partial<CreateProfileFeedItemDto>,
-  ): Promise<ProfileFeedItemDto> {
-    return this.profileFeedService.update(orgId, id, updateFeedItemDto);
-  }
-
+  @ActsAs('username')
   @Delete(':username/:feedType/:id')
   async deleteProfileFeedItem(
     @Param('orgId', ParseIntPipe) orgId: number,

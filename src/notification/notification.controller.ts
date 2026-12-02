@@ -1,9 +1,7 @@
 // src/notification/notification.controller.ts
-import { Controller, Get, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { NotificationService } from './notification.service';
-// import { UseGuards } from '@nestjs/common';
-// import { OrgGuard } from 'src/auth/org.guard';
-// import { LayerGuard } from 'src/auth/layer.guard';
+import { ActsAs } from '../common/auth/access.decorators';
 
 @Controller()
 export class NotificationController {
@@ -13,31 +11,18 @@ export class NotificationController {
    * Org-scoped notifications for a user (org members only).
    * GET /orgs/:orgId/notifications/user/:username
    */
-  // @UseGuards(OrgGuard)
+  @ActsAs('username')
   @Get('orgs/:orgId/notifications/user/:username')
   async getOrgUserNotifications(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
+    @Query('before') before?: string,
   ) {
-    return this.notificationService.getOrgUserNotifications(orgId, username);
+    const b = Number(before);
+    return this.notificationService.list(orgId, username, Number.isInteger(b) && b > 0 ? b : undefined);
   }
 
-  /**
-   * Layer-scoped notifications for a user (layer guests allowed).
-   * GET /layers/:layerId/notifications/user/:username
-   */
-  // @UseGuards(LayerGuard)
-  @Get('layers/:layerId/notifications/user/:username')
-  async getLayerUserNotifications(
-    @Param('layerId', ParseIntPipe) layerId: number,
-    @Param('username') username: string,
-  ) {
-    return this.notificationService.getLayerUserNotifications(
-      layerId,
-      username,
-    );
-  }
-
+  @ActsAs('username')
   @Get('orgs/:orgId/notifications/user/:username/unread-count')
   unreadCount(
     @Param('orgId') orgId: string,
@@ -48,6 +33,7 @@ export class NotificationController {
       .then((n) => ({ count: n }));
   }
 
+  @ActsAs('username')
   @Post('orgs/:orgId/notifications/user/:username/mark-all-read')
   markAllRead(
     @Param('orgId') orgId: string,
@@ -58,6 +44,7 @@ export class NotificationController {
       .then(() => ({ ok: true }));
   }
 
+  @ActsAs('username')
   @Post('orgs/:orgId/notifications/:id/mark-read/:username')
   markOneRead(
     @Param('orgId') orgId: string,

@@ -19,36 +19,113 @@ const typeorm_2 = require("typeorm");
 const comment_entity_1 = require("./comment.entity");
 const reply_entity_1 = require("./reply.entity");
 const homefeed_entity_1 = require("../homefeed/homefeed.entity");
+const profileuser_entity_1 = require("../profileusers/profileuser.entity");
+const notification_service_1 = require("../notification/notification.service");
+const MAX = 4000;
+const clean = (s) => {
+    const t = typeof s === 'string' ? s.trim() : '';
+    if (!t)
+        throw new common_1.BadRequestException('Write something first');
+    if (t.length > MAX)
+        throw new common_1.BadRequestException(`Keep it under ${MAX} characters`);
+    return t;
+};
 let CommentService = class CommentService {
-    constructor(commentRepository, replyRepository, homefeedRepository) {
+    constructor(commentRepository, replyRepository, homefeedRepository, profiles, notifications) {
         this.commentRepository = commentRepository;
         this.replyRepository = replyRepository;
         this.homefeedRepository = homefeedRepository;
+        this.profiles = profiles;
+        this.notifications = notifications;
     }
-    async addComment(homefeedId, createCommentDto) {
-        const homefeed = await this.homefeedRepository.findOne({ where: { id: homefeedId } });
-        if (!homefeed) {
-            throw new common_1.NotFoundException('Homefeed item not found');
-        }
-        const comment = this.commentRepository.create(createCommentDto);
-        comment.homefeedItem = homefeed;
-        return this.commentRepository.save(comment);
+    async picture(username) {
+        const p = await this.profiles.findOne({ where: { username } });
+        return p?.image ?? null;
     }
-    async addReply(commentId, createReplyDto) {
-        const comment = await this.commentRepository.findOne({ where: { id: commentId }, relations: ['replies'] });
-        if (!comment) {
+    async addComment(card, username, text) {
+        const comment = this.commentRepository.create({
+            username,
+            image: await this.picture(username),
+            comment: clean(text),
+            homefeedItem: card,
+            organization: card.organization,
+        });
+        const saved = await this.commentRepository.save(comment);
+        await this.notifications
+            .createCommentNotifications(card.id, username, saved.comment)
+            .catch(() => undefined);
+        return { ...saved, homefeedItem: undefined, replies: [] };
+    }
+    async cardOfComment(commentId) {
+        const c = await this.commentRepository.findOne({
+            where: { id: commentId },
+            relations: ['homefeedItem'],
+        });
+        if (!c?.homefeedItem)
             throw new common_1.NotFoundException('Comment not found');
-        }
-        const reply = this.replyRepository.create(createReplyDto);
-        reply.comment = comment;
-        return this.replyRepository.save(reply);
+        return c.homefeedItem.id;
     }
-    async getComments(homefeedId) {
-        const homefeed = await this.homefeedRepository.findOne({ where: { id: homefeedId }, relations: ['comments', 'comments.replies'] });
-        if (!homefeed) {
-            throw new common_1.NotFoundException('Homefeed item not found');
-        }
-        return homefeed.comments;
+    async addReply(commentId, username, text) {
+        const comment = await this.commentRepository.findOne({
+            where: { id: commentId },
+            relations: ['homefeedItem'],
+        });
+        if (!comment)
+            throw new common_1.NotFoundException('Comment not found');
+        const reply = this.replyRepository.create({
+            username,
+            image: await this.picture(username),
+            reply: clean(text),
+            comment,
+        });
+        const saved = await this.replyRepository.save(reply);
+        if (comment.homefeedItem)
+            await this.notifications
+                .createCommentNotifications(comment.homefeedItem.id, username, saved.reply, comment.username)
+                .catch(() => undefined);
+        return { ...saved, comment: undefined };
+    }
+    async getComments(cardId) {
+        return this.commentRepository.find({
+            where: { homefeedItem: { id: cardId } },
+            relations: ['replies'],
+            order: {
+                createdAt: 'ASC',
+                id: 'ASC',
+                replies: { createdAt: 'ASC', id: 'ASC' },
+            },
+        });
+    }
+    async deleteComment(commentId, username) {
+        const c = await this.commentRepository.findOne({
+            where: { id: commentId },
+            relations: ['homefeedItem', 'homefeedItem.createdBy'],
+        });
+        if (!c)
+            throw new common_1.NotFoundException('Comment not found');
+        const cardAuthor = c.homefeedItem?.createdBy?.username ?? c.homefeedItem?.username;
+        if (c.username !== username && cardAuthor !== username)
+            throw new common_1.ForbiddenException('Only its author can delete this comment');
+        await this.commentRepository.delete(c.id);
+        return { id: c.id, deleted: true };
+    }
+    async deleteReply(replyId, username) {
+        const r = await this.replyRepository.findOne({
+            where: { id: replyId },
+            relations: [
+                'comment',
+                'comment.homefeedItem',
+                'comment.homefeedItem.createdBy',
+            ],
+        });
+        if (!r)
+            throw new common_1.NotFoundException('Reply not found');
+        const card = r.comment?.homefeedItem;
+        const cardAuthor = card?.createdBy?.username ?? card?.username;
+        if (r.username !== username && cardAuthor !== username)
+            throw new common_1.ForbiddenException('Only its author can delete this reply');
+        await this.replyRepository.delete(r.id);
+        return { id: r.id, deleted: true };
     }
 };
 exports.CommentService = CommentService;
@@ -57,8 +134,11 @@ exports.CommentService = CommentService = __decorate([
     __param(0, (0, typeorm_1.InjectRepository)(comment_entity_1.Comment)),
     __param(1, (0, typeorm_1.InjectRepository)(reply_entity_1.Reply)),
     __param(2, (0, typeorm_1.InjectRepository)(homefeed_entity_1.Homefeed)),
+    __param(3, (0, typeorm_1.InjectRepository)(profileuser_entity_1.ProfileUser)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
         typeorm_2.Repository,
-        typeorm_2.Repository])
+        typeorm_2.Repository,
+        typeorm_2.Repository,
+        notification_service_1.NotificationService])
 ], CommentService);
 //# sourceMappingURL=comment.service.js.map

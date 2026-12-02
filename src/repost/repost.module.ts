@@ -8,9 +8,11 @@ import { Homefeed } from '../homefeed/homefeed.entity';
 import { Repost } from './repost.entity';
 import { Notification } from 'src/notification/notification.entity';
 import { NotificationModule } from 'src/notification/notification.module';
+import { HomefeedModule } from '../homefeed/homefeed.module';
 
 @Module({
   imports: [
+    HomefeedModule,
     TypeOrmModule.forFeature([
       Repost,
       ProfileUser,

@@ -11,4 +11,6 @@ export declare class Conversation {
     messages: Message[];
     createdAt: Date;
     lastMessageAt?: Date;
+    user1ReadAt?: Date | null;
+    user2ReadAt?: Date | null;
 }

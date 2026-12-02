@@ -1,13 +1,29 @@
 import { MessageService } from './message.service';
-import { Message } from './message.entity';
-import { Conversation } from './conversation.entity';
 export declare class MessageController {
-    private readonly messageService;
-    constructor(messageService: MessageService);
-    sendOrgMessage(orgId: number, senderUsername: string, recipientUsername: string, content: string): Promise<Message>;
-    getOrgConversationHistory(orgId: number, user1Username: string, user2Username: string): Promise<Message[]>;
-    getOrgRecentConversations(orgId: number, username: string): Promise<Conversation[]>;
-    sendLayerMessage(layerId: number, senderUsername: string, recipientUsername: string, content: string): Promise<Message>;
-    getLayerConversationHistory(layerId: number, user1Username: string, user2Username: string): Promise<Message[]>;
-    getLayerRecentConversations(layerId: number, username: string): Promise<Conversation[]>;
+    private readonly messages;
+    constructor(messages: MessageService);
+    inbox(orgId: number, req: any): Promise<any>;
+    unread(orgId: number, req: any): Promise<{
+        count: any;
+    }>;
+    thread(orgId: number, username: string, before: string | undefined, req: any): Promise<{
+        with: {
+            username: string;
+            name: string;
+            image: string;
+        };
+        messages: {
+            id: any;
+            content: any;
+            createdAt: any;
+            fromMe: boolean;
+        }[];
+        hasMore: boolean;
+    }>;
+    send(orgId: number, username: string, content: unknown, req: any): Promise<{
+        id: any;
+        content: any;
+        createdAt: any;
+        fromMe: boolean;
+    }>;
 }

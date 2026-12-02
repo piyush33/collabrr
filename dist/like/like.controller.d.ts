@@ -1,11 +1,16 @@
-import { LikeService } from './like.service';
-import { ProfileUser } from '../profileusers/profileuser.entity';
+import { CardInteractionsService } from '../homefeed/card-interactions.service';
 export declare class LikeController {
-    private readonly likeService;
-    constructor(likeService: LikeService);
-    likeItem(username: string, homefeedItemId: number): Promise<ProfileUser>;
-    hasLiked(username: string, homefeedItemId: number): Promise<{
+    private readonly interactions;
+    constructor(interactions: CardInteractionsService);
+    add(username: string, cardId: number): Promise<{
+        hasLiked: boolean;
+        stats: import("../homefeed/card-interactions.service").CardStats;
+    }>;
+    state(username: string, cardId: number): Promise<{
         hasLiked: boolean;
     }>;
-    unlikeHomefeedItem(username: string, homefeedItemId: number): Promise<void>;
+    remove(username: string, cardId: number): Promise<{
+        hasLiked: boolean;
+        stats: import("../homefeed/card-interactions.service").CardStats;
+    }>;
 }
