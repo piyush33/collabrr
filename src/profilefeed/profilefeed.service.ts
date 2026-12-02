@@ -19,6 +19,8 @@ import { LayerMember } from 'src/homefeed/layer-member.entity';
 import { OrgRole } from 'src/organization/organization-member.entity';
 import { Homefeed } from 'src/homefeed/homefeed.entity';
 import { livePhase } from 'src/common/enums/content-metadata.enum';
+import { HomefeedService } from '../homefeed/homefeed.service';
+import { CardInteractionsService } from '../homefeed/card-interactions.service';
 
 type FeedType = 'created' | 'liked' | 'reposted' | 'saved';
 
@@ -45,6 +47,8 @@ export class ProfileFeedService {
     @InjectRepository(LayerMember)
     private layerMemberRepo: Repository<LayerMember>,
     @InjectRepository(Homefeed) private homeRepo: Repository<Homefeed>,
+    private readonly homefeed: HomefeedService,
+    private readonly interactions: CardInteractionsService,
   ) {}
 
   // ---------- helpers ----------
@@ -169,6 +173,12 @@ export class ProfileFeedService {
     viewerUsername: string,
   ): Promise<ProfileFeedItemDto[]> {
     this.assertValidFeedType(feedType);
+    // What someone liked or saved is theirs alone.
+    if (
+      (feedType === 'liked' || feedType === 'saved') &&
+      subjectUsername !== viewerUsername
+    )
+      return [];
     const subject = await this.getUser(subjectUsername);
     const viewer = await this.getUser(viewerUsername);
     await this.assertOrgExists(orgId);
@@ -191,46 +201,42 @@ export class ProfileFeedService {
         });
         break;
       }
-      case 'liked': {
-        const likes = (await this.layerMemberRepo.manager
-          .getRepository('Like')
-          .find({
-            where: {
-              user: { id: subject.id },
-              organization: { id: orgId },
-            },
-            relations: ['feedItem'],
-            order: { id: 'DESC' },
-          })) as any[];
-        items = likes.map((l) => l.feedItem).filter(Boolean);
-        break;
-      }
+      case 'liked':
+      case 'saved':
       case 'reposted': {
-        const reposts = (await this.layerMemberRepo.manager
-          .getRepository('Repost')
-          .find({
-            where: {
-              user: { id: subject.id },
-              organization: { id: orgId },
-            },
-            relations: ['feedItem'],
-            order: { id: 'DESC' },
-          })) as any[];
-        items = reposts.map((r) => r.feedItem).filter(Boolean);
-        break;
-      }
-      case 'saved': {
-        const saves = (await this.layerMemberRepo.manager
-          .getRepository('Save')
-          .find({
-            where: {
-              user: { id: subject.id },
-              organization: { id: orgId },
-            },
-            relations: ['feedItem'],
-            order: { id: 'DESC' },
-          })) as any[];
-        items = saves.map((s) => s.feedItem).filter(Boolean);
+        // From the card rows (one per person per card), newest first; each
+        // card shown through its profile copy, as the Created tab does.
+        const kind =
+          feedType === 'liked'
+            ? 'like'
+            : feedType === 'saved'
+              ? 'save'
+              : 'repost';
+        const cardIds = await this.interactions.cardIdsFor(
+          kind,
+          orgId,
+          subjectUsername,
+        );
+        if (cardIds.length) {
+          const rows: { id: number; card: number }[] =
+            await this.profileFeedRepository.query(
+              `SELECT p.id, p."homefeedItemId" AS card FROM profile_feed_item p WHERE p."homefeedItemId" = ANY($1)`,
+              [cardIds],
+            );
+          const byCard = new Map(
+            rows.map((r) => [Number(r.card), Number(r.id)]),
+          );
+          const pids = cardIds
+            .map((c) => byCard.get(c))
+            .filter((x): x is number => x != null);
+          const found = pids.length
+            ? await this.profileFeedRepository.find({ where: { id: In(pids) } })
+            : [];
+          const byId = new Map(found.map((f) => [f.id, f]));
+          items = pids
+            .map((id) => byId.get(id))
+            .filter((x): x is ProfileFeedItem => !!x);
+        }
         break;
       }
     }
@@ -245,8 +251,30 @@ export class ProfileFeedService {
         : { authorUsername: viewerUsername },
     );
 
-    const spaces = await this.spacesByKey(orgId, filtered);
-    return filtered.map((i) => ({
+    // Only cards the viewer may see (locked spaces, teams, private cards).
+    const links: { id: number; card: number | null }[] = filtered.length
+      ? await this.profileFeedRepository.query(
+          `SELECT id, "homefeedItemId" AS card FROM profile_feed_item WHERE id = ANY($1)`,
+          [filtered.map((i) => i.id)],
+        )
+      : [];
+    const cardOf = new Map(
+      links.map((l) => [Number(l.id), l.card == null ? null : Number(l.card)]),
+    );
+    const visible = await this.homefeed.visibleCardIds(
+      orgId,
+      viewerUsername,
+      [...cardOf.values()].filter((c): c is number => c != null),
+    );
+    const shown = filtered.filter((i) => {
+      const card = cardOf.get(i.id);
+      return card == null
+        ? subjectUsername === viewerUsername
+        : visible.has(card);
+    });
+
+    const spaces = await this.spacesByKey(orgId, shown);
+    return shown.map((i) => ({
       ...this.toDto(i),
       space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
     }));
@@ -307,6 +335,15 @@ export class ProfileFeedService {
           where: { id: dto.homefeedItemId, organization: { id: orgId } },
         });
         if (!hf) throw new NotFoundException('Homefeed item not found');
+        // The card's author only, and the server already made its copy.
+        if (hf.username !== username)
+          throw new ForbiddenException('Not your card');
+        if (hf.profileFeedItemId) {
+          const existing = await this.profileFeedRepository.findOne({
+            where: { id: hf.profileFeedItemId },
+          });
+          if (existing) return this.toDto(existing);
+        }
         (feedItem as any).homefeedItem = hf;
 
         const saved = await this.profileFeedRepository.save(feedItem);
@@ -319,6 +356,16 @@ export class ProfileFeedService {
     }
 
     // --- interactions: liked|reposted|saved ---
+    // These now live on the card (likes/saves/reposts routes); a profile copy
+    // is no longer written. Kept as a harmless no-op for older clients.
+    if (feedType !== 'created') {
+      const item = dto.feedItemId
+        ? await this.profileFeedRepository.findOne({
+            where: { id: dto.feedItemId, organization: { id: orgId } },
+          })
+        : null;
+      return item ? this.toDto(item) : ({} as ProfileFeedItemDto);
+    }
     if (!dto.feedItemId) {
       throw new BadRequestException('feedItemId is required for this feedType');
     }

@@ -5,4 +5,5 @@ export declare class Reply {
     image: string;
     reply: string;
     comment: Comment;
+    createdAt: Date;
 }

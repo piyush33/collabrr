@@ -189,13 +189,15 @@ let InvitationService = class InvitationService {
         await this.sendInviteEmail(saved.email, saved.token, saved.scope, layer.organization, layer);
         return saved;
     }
-    async listOrgInvites(orgId) {
+    async listOrgInvites(orgId, requesterUserId) {
+        await this.assertOrgAdminOrOwner(orgId, requesterUserId);
         return this.invRepo.find({
             where: { organization: { id: orgId } },
             order: { id: 'DESC' },
         });
     }
-    async listLayerInvites(layerId) {
+    async listLayerInvites(layerId, requesterUserId) {
+        await this.assertLayerMemberOrOrgAdmin(layerId, requesterUserId);
         return this.invRepo.find({
             where: { layer: { id: layerId } },
             order: { id: 'DESC' },
@@ -261,13 +263,17 @@ let InvitationService = class InvitationService {
             throw new common_1.NotFoundException('Invite not found or expired');
         return inv;
     }
-    async accept(token, acceptorProfileUserId) {
+    async accept(token, acceptorProfileUserId, acceptorEmail) {
         const inv = await this.previewByToken(token);
         const user = await this.profileRepo.findOne({
             where: { id: acceptorProfileUserId },
         });
         if (!user)
             throw new common_1.NotFoundException('User not found');
+        if (inv.email &&
+            (acceptorEmail ?? '').trim().toLowerCase() !==
+                inv.email.trim().toLowerCase())
+            throw new common_1.ForbiddenException(`This invite was sent to ${inv.email}. Sign in with that email to accept it.`);
         if (inv.scope === invitation_entity_1.InviteScope.ORG) {
             await this.ensureOrgMember(inv.organization.id, user, organization_member_entity_1.OrgRole.MEMBER);
         }

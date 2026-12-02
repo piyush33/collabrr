@@ -8,19 +8,24 @@ import { Follower } from './follower.entity';
 import { Following } from './follower.entity';
 import { OrganizationMember } from 'src/organization/organization-member.entity';
 import { Organization } from 'src/organization/organization.entity';
+import { Follow } from './follow.entity';
+import { FollowService } from './follow.service';
+import { NotificationModule } from '../notification/notification.module';
 
 @Module({
   imports: [
+    NotificationModule,
     TypeOrmModule.forFeature([
       ProfileUser,
       ProfileFeedItem,
       Follower,
+      Follow,
       Following,
       OrganizationMember,
       Organization,
     ]),
   ],
-  providers: [ProfileusersService],
+  providers: [ProfileusersService, FollowService],
   controllers: [ProfileusersController],
   exports: [ProfileusersService],
 })

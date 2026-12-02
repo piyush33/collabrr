@@ -248,13 +248,15 @@ export class InvitationService {
   }
 
   // ---------- list ----------
-  async listOrgInvites(orgId: number) {
+  async listOrgInvites(orgId: number, requesterUserId: number) {
+    await this.assertOrgAdminOrOwner(orgId, requesterUserId);
     return this.invRepo.find({
       where: { organization: { id: orgId } },
       order: { id: 'DESC' },
     });
   }
-  async listLayerInvites(layerId: number) {
+  async listLayerInvites(layerId: number, requesterUserId: number) {
+    await this.assertLayerMemberOrOrgAdmin(layerId, requesterUserId);
     return this.invRepo.find({
       where: { layer: { id: layerId } },
       order: { id: 'DESC' },
@@ -347,12 +349,25 @@ export class InvitationService {
    * Accept an invite as the current ProfileUser.
    * (Optionally enforce email match with your Auth User table.)
    */
-  async accept(token: string, acceptorProfileUserId: number) {
+  async accept(
+    token: string,
+    acceptorProfileUserId: number,
+    acceptorEmail: string | null,
+  ) {
     const inv = await this.previewByToken(token);
     const user = await this.profileRepo.findOne({
       where: { id: acceptorProfileUserId },
     });
     if (!user) throw new NotFoundException('User not found');
+    // An invite sent to an email address is for that address only.
+    if (
+      inv.email &&
+      (acceptorEmail ?? '').trim().toLowerCase() !==
+        inv.email.trim().toLowerCase()
+    )
+      throw new ForbiddenException(
+        `This invite was sent to ${inv.email}. Sign in with that email to accept it.`,
+      );
 
     if (inv.scope === InviteScope.ORG) {
       await this.ensureOrgMember(inv.organization!.id, user, OrgRole.MEMBER);

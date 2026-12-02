@@ -7,7 +7,4 @@ export declare class MessageController {
     sendOrgMessage(orgId: number, senderUsername: string, recipientUsername: string, content: string): Promise<Message>;
     getOrgConversationHistory(orgId: number, user1Username: string, user2Username: string): Promise<Message[]>;
     getOrgRecentConversations(orgId: number, username: string): Promise<Conversation[]>;
-    sendLayerMessage(layerId: number, senderUsername: string, recipientUsername: string, content: string): Promise<Message>;
-    getLayerConversationHistory(layerId: number, user1Username: string, user2Username: string): Promise<Message[]>;
-    getLayerRecentConversations(layerId: number, username: string): Promise<Conversation[]>;
 }

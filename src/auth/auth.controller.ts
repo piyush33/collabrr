@@ -5,12 +5,14 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { LocalAuthGuard } from './local-auth.guard';
 import { User } from '../users/user.entity';
 import { OAuth2Client } from 'google-auth-library';
+import { Public, ActsAs, SkipOrgCheck } from '../common/auth/access.decorators';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   // Local login -> returns { access_token, user, profileUser }
+  @Public()
   @UseGuards(LocalAuthGuard)
   @Post('login')
   async login(@Request() req) {
@@ -19,6 +21,7 @@ export class AuthController {
 
   // Sign up -> creates User (+ProfileUser if missing) and returns the created user
   // (If you prefer auto-login after signup, swap to `return this.authService.login(createdUser)`.)
+  @Public()
   @Post('signup')
   async signup(@Body() createUserDto: Partial<User>) {
     return this.authService.register(createUserDto);
@@ -31,6 +34,7 @@ export class AuthController {
   }
 
   // Google OAuth -> upsert user & profileuser, then return { access_token, user, profileUser }
+  @Public()
   @Post('google')
   async googleAuth(@Body('token') token: string) {
     const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);

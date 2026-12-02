@@ -14,47 +14,46 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ProfileusersController = void 0;
 const common_1 = require("@nestjs/common");
-const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
 const profileusers_service_1 = require("./profileusers.service");
-const profileuser_dto_1 = require("../dto/profileuser.dto");
+const follow_service_1 = require("./follow.service");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let ProfileusersController = class ProfileusersController {
-    constructor(usersService) {
+    constructor(usersService, follows) {
         this.usersService = usersService;
+        this.follows = follows;
     }
-    findOne(orgId, username) {
-        return this.usersService.findOne(orgId, username);
+    async findOne(orgId, username, req) {
+        const p = await this.usersService.findOne(orgId, username);
+        const rel = await this.follows.relationship(orgId, req.user.username, username);
+        return {
+            id: p.id,
+            username: p.username,
+            name: p.name,
+            tagline: p.tagline,
+            image: p.image,
+            bio: p.bio ?? null,
+            location: p.location ?? null,
+            website: p.website ?? null,
+            ...rel,
+        };
     }
-    create(orgId, createUserDto) {
-        return this.usersService.create(orgId, createUserDto);
-    }
-    update(orgId, username, body, req) {
-        const me = req?.user?.username;
-        if (!me)
-            throw new common_1.UnauthorizedException();
-        if (me !== username)
-            throw new common_1.ForbiddenException('You can only edit your own profile');
+    update(orgId, username, body) {
         return this.usersService.updateProfile(orgId, username, body ?? {});
     }
-    async addFollower(orgId, username, followerDto) {
-        return this.usersService.addFollower(orgId, username, followerDto);
+    follow(orgId, username, req) {
+        return this.follows.follow(orgId, req.user.username, username);
     }
-    async addFollowing(orgId, username, followingDto) {
-        return this.usersService.addFollowing(orgId, username, followingDto);
+    unfollow(orgId, username, req) {
+        return this.follows.unfollow(orgId, req.user.username, username);
     }
-    async getFollowers(orgId, username) {
-        return this.usersService.getFollowers(orgId, username);
+    removeFollower(orgId, username, follower) {
+        return this.follows.removeFollower(orgId, username, follower);
     }
-    async getFollowing(orgId, username) {
-        return this.usersService.getFollowing(orgId, username);
+    followers(orgId, username, req) {
+        return this.follows.list(orgId, req.user.username, username, 'followers');
     }
-    async removeFollowing(orgId, username, followingId) {
-        return this.usersService.removeFollowing(orgId, username, followingId);
-    }
-    async removeFollower(orgId, username, followerId) {
-        return this.usersService.removeFollower(orgId, username, followerId);
-    }
-    async updateFollowerStatus(orgId, username, followerId, isFollowing) {
-        return this.usersService.updateFollowerStatus(orgId, username, followerId, isFollowing);
+    following(orgId, username, req) {
+        return this.follows.list(orgId, req.user.username, username, 'following');
     }
 };
 exports.ProfileusersController = ProfileusersController;
@@ -62,93 +61,70 @@ __decorate([
     (0, common_1.Get)(':username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String]),
+    __metadata("design:paramtypes", [Number, String, Object]),
     __metadata("design:returntype", Promise)
 ], ProfileusersController.prototype, "findOne", null);
 __decorate([
-    (0, common_1.Post)(),
-    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Body)()),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Object]),
-    __metadata("design:returntype", Promise)
-], ProfileusersController.prototype, "create", null);
-__decorate([
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Put)(':username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
     __param(2, (0, common_1.Body)()),
-    __param(3, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, Object, Object]),
+    __metadata("design:paramtypes", [Number, String, Object]),
     __metadata("design:returntype", Promise)
 ], ProfileusersController.prototype, "update", null);
 __decorate([
-    (0, common_1.Post)(':username/followers'),
+    (0, common_1.Post)(':username/follow'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
-    __param(2, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, profileuser_dto_1.FollowerDto]),
-    __metadata("design:returntype", Promise)
-], ProfileusersController.prototype, "addFollower", null);
+    __metadata("design:paramtypes", [Number, String, Object]),
+    __metadata("design:returntype", void 0)
+], ProfileusersController.prototype, "follow", null);
 __decorate([
-    (0, common_1.Post)(':username/following'),
+    (0, common_1.Delete)(':username/follow'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
-    __param(2, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, profileuser_dto_1.FollowingDto]),
-    __metadata("design:returntype", Promise)
-], ProfileusersController.prototype, "addFollowing", null);
+    __metadata("design:paramtypes", [Number, String, Object]),
+    __metadata("design:returntype", void 0)
+], ProfileusersController.prototype, "unfollow", null);
+__decorate([
+    (0, access_decorators_1.ActsAs)('username'),
+    (0, common_1.Delete)(':username/followers/:follower'),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Param)('follower')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, String, String]),
+    __metadata("design:returntype", void 0)
+], ProfileusersController.prototype, "removeFollower", null);
 __decorate([
     (0, common_1.Get)(':username/followers'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String]),
-    __metadata("design:returntype", Promise)
-], ProfileusersController.prototype, "getFollowers", null);
+    __metadata("design:paramtypes", [Number, String, Object]),
+    __metadata("design:returntype", void 0)
+], ProfileusersController.prototype, "followers", null);
 __decorate([
     (0, common_1.Get)(':username/following'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String]),
-    __metadata("design:returntype", Promise)
-], ProfileusersController.prototype, "getFollowing", null);
-__decorate([
-    (0, common_1.Delete)(':username/following/:followingId'),
-    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('username')),
-    __param(2, (0, common_1.Param)('followingId', common_1.ParseIntPipe)),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, Number]),
-    __metadata("design:returntype", Promise)
-], ProfileusersController.prototype, "removeFollowing", null);
-__decorate([
-    (0, common_1.Delete)(':username/followers/:followerId'),
-    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('username')),
-    __param(2, (0, common_1.Param)('followerId', common_1.ParseIntPipe)),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, Number]),
-    __metadata("design:returntype", Promise)
-], ProfileusersController.prototype, "removeFollower", null);
-__decorate([
-    (0, common_1.Patch)(':username/followers/:followerId'),
-    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Param)('username')),
-    __param(2, (0, common_1.Param)('followerId', common_1.ParseIntPipe)),
-    __param(3, (0, common_1.Body)('isFollowing')),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, Number, Boolean]),
-    __metadata("design:returntype", Promise)
-], ProfileusersController.prototype, "updateFollowerStatus", null);
+    __metadata("design:paramtypes", [Number, String, Object]),
+    __metadata("design:returntype", void 0)
+], ProfileusersController.prototype, "following", null);
 exports.ProfileusersController = ProfileusersController = __decorate([
     (0, common_1.Controller)('orgs/:orgId/profileusers'),
-    __metadata("design:paramtypes", [profileusers_service_1.ProfileusersService])
+    __metadata("design:paramtypes", [profileusers_service_1.ProfileusersService,
+        follow_service_1.FollowService])
 ], ProfileusersController);
 //# sourceMappingURL=profileusers.controller.js.map

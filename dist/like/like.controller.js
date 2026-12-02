@@ -14,50 +14,54 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.LikeController = void 0;
 const common_1 = require("@nestjs/common");
-const like_service_1 = require("./like.service");
+const card_interactions_service_1 = require("../homefeed/card-interactions.service");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let LikeController = class LikeController {
-    constructor(likeService) {
-        this.likeService = likeService;
+    constructor(interactions) {
+        this.interactions = interactions;
     }
-    async likeItem(username, homefeedItemId) {
-        return this.likeService.likeItem(username, homefeedItemId);
+    async add(username, cardId) {
+        const stats = await this.interactions.set('like', cardId, username, true);
+        return { hasLiked: true, stats };
     }
-    async hasLiked(username, homefeedItemId) {
-        const hasLiked = await this.likeService.hasLiked(username, homefeedItemId);
-        return { hasLiked };
+    async state(username, cardId) {
+        return { hasLiked: await this.interactions.has('like', cardId, username) };
     }
-    async unlikeHomefeedItem(username, homefeedItemId) {
-        console.log(`Received request to unlike homefeed item. Username: ${username}, HomefeedItemId: ${homefeedItemId}`);
-        await this.likeService.unlikeItem(username, homefeedItemId);
+    async remove(username, cardId) {
+        const stats = await this.interactions.set('like', cardId, username, false);
+        return { hasLiked: false, stats };
     }
 };
 exports.LikeController = LikeController;
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Post)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], LikeController.prototype, "likeItem", null);
+], LikeController.prototype, "add", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Get)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], LikeController.prototype, "hasLiked", null);
+], LikeController.prototype, "state", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Delete)('homefeed/:username/:homefeedItemId'),
     __param(0, (0, common_1.Param)('username')),
-    __param(1, (0, common_1.Param)('homefeedItemId')),
+    __param(1, (0, common_1.Param)('homefeedItemId', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Number]),
     __metadata("design:returntype", Promise)
-], LikeController.prototype, "unlikeHomefeedItem", null);
+], LikeController.prototype, "remove", null);
 exports.LikeController = LikeController = __decorate([
     (0, common_1.Controller)('likes'),
-    __metadata("design:paramtypes", [like_service_1.LikeService])
+    __metadata("design:paramtypes", [card_interactions_service_1.CardInteractionsService])
 ], LikeController);
 //# sourceMappingURL=like.controller.js.map

@@ -9,6 +9,7 @@ import { OrganizationMember } from 'src/organization/organization-member.entity'
 import { LinkedCardLayer } from 'src/homefeed/linked-card-layer.entity';
 import { LayerMember } from 'src/homefeed/layer-member.entity';
 import { Homefeed } from 'src/homefeed/homefeed.entity';
+import { HomefeedModule } from '../homefeed/homefeed.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { Homefeed } from 'src/homefeed/homefeed.entity';
       LayerMember,
       Homefeed,
     ]),
+    HomefeedModule,
   ],
   providers: [ProfileFeedService],
   controllers: [ProfileFeedController],

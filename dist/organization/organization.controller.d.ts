@@ -21,7 +21,7 @@ export declare class OrganizationController {
         name: string;
         slug: string;
     }>;
-    discoverByEmail(email: string): Promise<{
+    discoverByEmail(req: any): Promise<{
         id: number;
         name: string;
         slug: string;

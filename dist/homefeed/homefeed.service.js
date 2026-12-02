@@ -183,7 +183,11 @@ let HomefeedService = class HomefeedService {
             .andWhere('(ly2.isLocked IS DISTINCT FROM true)')
             .getQuery();
         qb.andWhere(new typeorm_2.Brackets((b) => {
-            b.where('h.visibility = :orgVis', { orgVis: homefeed_entity_1.Visibility.ORG })
+            b.where(new typeorm_2.Brackets((o) => {
+                o.where('h.visibility = :orgVis', {
+                    orgVis: homefeed_entity_1.Visibility.ORG,
+                }).andWhere(`(NOT EXISTS (${layerLockedSub}) OR EXISTS (${layerMemberSub}) OR author.id = :userId)`);
+            }))
                 .orWhere(new typeorm_2.Brackets((p) => {
                 p.where('h.visibility = :privateVis', {
                     privateVis: homefeed_entity_1.Visibility.PRIVATE,
@@ -206,6 +210,7 @@ let HomefeedService = class HomefeedService {
                 }));
             }));
         }));
+        qb.andWhere('(h.privacy IS NOT TRUE OR author.id = :userId)');
         return qb;
     }
     async lockLayerAndEnsureMembers(orgId, layerId, memberIds, authorId) {
@@ -273,6 +278,16 @@ let HomefeedService = class HomefeedService {
     async create(orgId, username, dto, opts) {
         const me = await this.loadUser(username);
         await this.assertOrgMembership(orgId, me.id);
+        if (dto.newSpace && !dto.layerId && !dto.layerKey) {
+            for (let i = 0; i < 20 && !dto.layerKey; i++) {
+                const key = 1 + Math.floor(Math.random() * 2_000_000_000);
+                const taken = await this.layerRepo.findOne({
+                    where: { key, organization: { id: orgId } },
+                });
+                if (!taken)
+                    dto.layerKey = key;
+            }
+        }
         const wantsLayer = !!dto.layerId || !!dto.layerKey;
         let layer = undefined;
         if (wantsLayer) {
@@ -314,6 +329,8 @@ let HomefeedService = class HomefeedService {
             blocks,
             weblink: dto.weblink,
             category: dto.category,
+            privacy: !!dto.privacy,
+            lock: !!dto.lock,
             username: username,
             visibility: dto.visibility ?? homefeed_entity_1.Visibility.ORG,
             organization: { id: orgId },
@@ -324,6 +341,32 @@ let HomefeedService = class HomefeedService {
             roleTypes: dto.roleTypes ?? [],
         });
         const saved = await this.homefeedRepository.save(entity);
+        const copy = await this.homefeedRepository.manager
+            .getRepository(profilefeed_item_entity_1.ProfileFeedItem)
+            .save({
+            title: saved.title,
+            description: saved.description,
+            image: saved.image,
+            picture: saved.picture,
+            text: saved.text,
+            blocks: saved.blocks,
+            layerKey: layer?.key ?? null,
+            category: saved.category,
+            weblink: saved.weblink,
+            lock: saved.lock,
+            privacy: saved.privacy,
+            visibility: saved.visibility,
+            username,
+            organization: { id: orgId },
+            userCreated: { id: me.id },
+            homefeedItem: { id: saved.id },
+            phase: saved.phase,
+            roleTypes: saved.roleTypes ?? [],
+        });
+        await this.homefeedRepository.update(saved.id, {
+            profileFeedItemId: copy.id,
+        });
+        saved.profileFeedItemId = copy.id;
         const allowedIds = dto.allowedMemberIds ?? opts?.allowedMemberIds ?? [];
         if (layer && dto.lock) {
             if (!allowedIds.length) {
@@ -518,6 +561,11 @@ let HomefeedService = class HomefeedService {
             return;
         if (existing.createdBy.id !== me.id)
             throw new common_1.ForbiddenException('Only author can delete this card');
+        if (existing.profileFeedItemId)
+            await this.homefeedRepository.manager
+                .getRepository(profilefeed_item_entity_1.ProfileFeedItem)
+                .delete(existing.profileFeedItemId)
+                .catch(() => undefined);
         await this.homefeedRepository.delete(id);
     }
     async getHomeFeed(activeOrgId, username, limit = 50, opts) {
@@ -636,6 +684,35 @@ let HomefeedService = class HomefeedService {
             meName: me.username,
         });
         return { qb, me };
+    }
+    async visibleCardIds(orgId, username, ids) {
+        if (!ids.length)
+            return new Set();
+        const { qb } = await this.visibleCardsQuery(orgId, username);
+        const rows = await qb
+            .select('h.id', 'id')
+            .andWhere('h.id IN (:...vids)', { vids: [...new Set(ids)] })
+            .getRawMany();
+        return new Set(rows.map((r) => Number(r.id)));
+    }
+    async assertCanSeeCard(cardId, username) {
+        const card = await this.homefeedRepository.findOne({
+            where: { id: cardId },
+            relations: ['organization', 'createdBy'],
+        });
+        if (!card?.organization)
+            throw new common_1.NotFoundException('Card not found');
+        let qb;
+        try {
+            ({ qb } = await this.visibleCardsQuery(card.organization.id, username));
+        }
+        catch {
+            throw new common_1.NotFoundException('Card not found');
+        }
+        const ok = await qb.andWhere('h.id = :cid', { cid: cardId }).getExists();
+        if (!ok)
+            throw new common_1.NotFoundException('Card not found');
+        return card;
     }
     async assertMember(activeOrgId, username) {
         const me = await this.loadUser(username);

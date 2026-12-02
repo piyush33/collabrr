@@ -15,48 +15,80 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CommentController = void 0;
 const common_1 = require("@nestjs/common");
 const comment_service_1 = require("./comment.service");
-const create_comment_dto_1 = require("../dto/create-comment.dto");
-const create_reply_dto_1 = require("../dto/create-reply.dto");
+const homefeed_service_1 = require("../homefeed/homefeed.service");
 let CommentController = class CommentController {
-    constructor(commentService) {
-        this.commentService = commentService;
+    constructor(comments, cards) {
+        this.comments = comments;
+        this.cards = cards;
     }
-    async addComment(homefeedId, createCommentDto) {
-        return this.commentService.addComment(homefeedId, createCommentDto);
+    async addComment(cardId, body, req) {
+        const card = await this.cards.assertCanSeeCard(cardId, req.user.username);
+        return this.comments.addComment(card, req.user.username, body?.comment);
     }
-    async addReply(commentId, createReplyDto) {
-        return this.commentService.addReply(commentId, createReplyDto);
+    async addReply(commentId, body, req) {
+        const cardId = await this.comments.cardOfComment(commentId);
+        await this.cards.assertCanSeeCard(cardId, req.user.username);
+        return this.comments.addReply(commentId, req.user.username, body?.reply);
     }
-    async getComments(homefeedId) {
-        return this.commentService.getComments(homefeedId);
+    async getComments(cardId, req) {
+        await this.cards.assertCanSeeCard(cardId, req.user.username);
+        return this.comments.getComments(cardId);
+    }
+    deleteReply(replyId, req) {
+        return this.comments.deleteReply(replyId, req.user.username);
+    }
+    async deleteComment(commentId, req) {
+        const cardId = await this.comments.cardOfComment(commentId);
+        await this.cards.assertCanSeeCard(cardId, req.user.username);
+        return this.comments.deleteComment(commentId, req.user.username);
     }
 };
 exports.CommentController = CommentController;
 __decorate([
     (0, common_1.Post)(':homefeedId'),
-    __param(0, (0, common_1.Param)('homefeedId')),
+    __param(0, (0, common_1.Param)('homefeedId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, create_comment_dto_1.CreateCommentDto]),
+    __metadata("design:paramtypes", [Number, Object, Object]),
     __metadata("design:returntype", Promise)
 ], CommentController.prototype, "addComment", null);
 __decorate([
     (0, common_1.Post)(':commentId/replies'),
-    __param(0, (0, common_1.Param)('commentId')),
+    __param(0, (0, common_1.Param)('commentId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, create_reply_dto_1.CreateReplyDto]),
+    __metadata("design:paramtypes", [Number, Object, Object]),
     __metadata("design:returntype", Promise)
 ], CommentController.prototype, "addReply", null);
 __decorate([
     (0, common_1.Get)(':homefeedId'),
-    __param(0, (0, common_1.Param)('homefeedId')),
+    __param(0, (0, common_1.Param)('homefeedId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number]),
+    __metadata("design:paramtypes", [Number, Object]),
     __metadata("design:returntype", Promise)
 ], CommentController.prototype, "getComments", null);
+__decorate([
+    (0, common_1.Delete)('replies/:replyId'),
+    __param(0, (0, common_1.Param)('replyId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:returntype", void 0)
+], CommentController.prototype, "deleteReply", null);
+__decorate([
+    (0, common_1.Delete)(':commentId'),
+    __param(0, (0, common_1.Param)('commentId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:returntype", Promise)
+], CommentController.prototype, "deleteComment", null);
 exports.CommentController = CommentController = __decorate([
     (0, common_1.Controller)('comments'),
-    __metadata("design:paramtypes", [comment_service_1.CommentService])
+    __metadata("design:paramtypes", [comment_service_1.CommentService,
+        homefeed_service_1.HomefeedService])
 ], CommentController);
 //# sourceMappingURL=comment.controller.js.map

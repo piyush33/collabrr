@@ -56,7 +56,7 @@ let OrganizationService = class OrganizationService {
         if (!user)
             throw new common_1.NotFoundException('ProfileUser not found');
         const ms = await this.memberRepo.find({
-            where: { user: { id: user.id } },
+            where: { user: { id: user.id }, isActive: true },
             relations: ['organization'],
             order: { id: 'DESC' },
         });

@@ -33,6 +33,8 @@ import { S3Module } from './s3/s3.module';
 import { OrganizationModule } from './organization/organization.module';
 import { InvitationModule } from './invitation/invitation.module';
 import { AiUsageModule } from './ai-usage/ai-usage.module';
+import { APP_GUARD } from '@nestjs/core';
+import { AccessGuard } from './common/auth/access.guard';
 
 @Module({
   imports: [
@@ -76,6 +78,10 @@ import { AiUsageModule } from './ai-usage/ai-usage.module';
     AiUsageModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Every request: login (unless @Public), acting user, workspace and space access.
+    { provide: APP_GUARD, useClass: AccessGuard },
+  ],
 })
 export class AppModule {}

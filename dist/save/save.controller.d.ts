@@ -1,11 +1,16 @@
-import { SaveService } from './save.service';
-import { ProfileUser } from '../profileusers/profileuser.entity';
+import { CardInteractionsService } from '../homefeed/card-interactions.service';
 export declare class SaveController {
-    private readonly saveService;
-    constructor(saveService: SaveService);
-    saveItem(username: string, homefeedItemId: number): Promise<ProfileUser>;
-    hasSaved(username: string, homefeedItemId: number): Promise<{
+    private readonly interactions;
+    constructor(interactions: CardInteractionsService);
+    add(username: string, cardId: number): Promise<{
+        hasSaved: boolean;
+        stats: import("../homefeed/card-interactions.service").CardStats;
+    }>;
+    state(username: string, cardId: number): Promise<{
         hasSaved: boolean;
     }>;
-    unSaveHomefeedItem(username: string, homefeedItemId: number): Promise<void>;
+    remove(username: string, cardId: number): Promise<{
+        hasSaved: boolean;
+        stats: import("../homefeed/card-interactions.service").CardStats;
+    }>;
 }

@@ -4,6 +4,7 @@ import {
   PrimaryGeneratedColumn,
   ManyToOne,
   OneToMany,
+  CreateDateColumn,
 } from 'typeorm';
 import { Homefeed } from '../homefeed/homefeed.entity';
 import { Reply } from './reply.entity';
@@ -26,8 +27,13 @@ export class Comment {
   @ManyToOne(() => Organization, { eager: true })
   organization: Organization;
 
-  @ManyToOne(() => Homefeed, (homefeed) => homefeed.comments)
+  @ManyToOne(() => Homefeed, (homefeed) => homefeed.comments, {
+    onDelete: 'CASCADE',
+  })
   homefeedItem: Homefeed;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  createdAt: Date;
 
   @OneToMany(() => Reply, (reply) => reply.comment, { cascade: true })
   replies: Reply[];

@@ -58,6 +58,16 @@ let NotificationService = class NotificationService {
         if (!homefeedItem?.organization) {
             throw new common_1.BadRequestException('Homefeed item missing organization');
         }
+        const repeat = await this.notificationRepository.findOne({
+            where: {
+                type,
+                user: { id: actor.id },
+                homefeedItem: { id: homefeedItem.id },
+                targetUser: { id: targetUser.id },
+            },
+        });
+        if (repeat)
+            return repeat;
         const notification = this.notificationRepository.create({
             user: actor,
             homefeedItem,
@@ -66,6 +76,27 @@ let NotificationService = class NotificationService {
             organization: homefeedItem.organization,
         });
         return this.notificationRepository.save(notification);
+    }
+    async createFollowNotification(orgId, actorId, targetId) {
+        if (actorId === targetId)
+            return;
+        const repeat = await this.notificationRepository.findOne({
+            where: {
+                type: 'followed',
+                organization: { id: orgId },
+                user: { id: actorId },
+                targetUser: { id: targetId },
+                readAt: (0, typeorm_2.IsNull)(),
+            },
+        });
+        if (repeat)
+            return;
+        await this.notificationRepository.save(this.notificationRepository.create({
+            type: 'followed',
+            organization: { id: orgId },
+            user: { id: actorId },
+            targetUser: { id: targetId },
+        }));
     }
     async createLikeNotification(likingUser, homefeedItem) {
         const targetUser = homefeedItem.createdBy;

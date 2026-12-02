@@ -247,8 +247,17 @@ export class HomefeedService {
 
     qb.andWhere(
       new Brackets((b) => {
-        // ORG-visible: visible to anyone in the org
-        b.where('h.visibility = :orgVis', { orgVis: Visibility.ORG })
+        // ORG-visible: anyone in the org, unless its space is locked, then
+        // only the space's members (and the card's author).
+        b.where(
+          new Brackets((o) => {
+            o.where('h.visibility = :orgVis', {
+              orgVis: Visibility.ORG,
+            }).andWhere(
+              `(NOT EXISTS (${layerLockedSub}) OR EXISTS (${layerMemberSub}) OR author.id = :userId)`,
+            );
+          }),
+        )
 
           // PRIVATE: only author
           .orWhere(
@@ -295,6 +304,8 @@ export class HomefeedService {
       }),
     );
 
+    // Private cards (privacy flag): only their author, in every query.
+    qb.andWhere('(h.privacy IS NOT TRUE OR author.id = :userId)');
     return qb;
   }
 
@@ -397,6 +408,17 @@ export class HomefeedService {
     await this.assertOrgMembership(orgId, me.id);
 
     // --- resolve layer if provided, regardless of visibility ---
+    // A new space: the server picks a key no space in this workspace uses
+    // (the browser used to guess one, from a route that didn't exist).
+    if (dto.newSpace && !dto.layerId && !dto.layerKey) {
+      for (let i = 0; i < 20 && !dto.layerKey; i++) {
+        const key = 1 + Math.floor(Math.random() * 2_000_000_000);
+        const taken = await this.layerRepo.findOne({
+          where: { key, organization: { id: orgId } },
+        });
+        if (!taken) dto.layerKey = key;
+      }
+    }
     const wantsLayer = !!dto.layerId || !!dto.layerKey;
     let layer: LinkedCardLayer | undefined = undefined;
 
@@ -456,6 +478,9 @@ export class HomefeedService {
       blocks,
       weblink: dto.weblink,
       category: dto.category,
+      // Private: only the author sees it (was silently dropped before).
+      privacy: !!dto.privacy,
+      lock: !!dto.lock,
       username: username,
       visibility: dto.visibility ?? Visibility.ORG,
       organization: { id: orgId } as Organization,
@@ -467,6 +492,35 @@ export class HomefeedService {
     });
 
     const saved = await this.homefeedRepository.save(entity);
+
+    // The author's profile copy, made here with the card (it used to be a
+    // second browser request, so a failure left the card off the profile).
+    const copy = await this.homefeedRepository.manager
+      .getRepository(ProfileFeedItem)
+      .save({
+        title: saved.title,
+        description: saved.description,
+        image: saved.image,
+        picture: saved.picture,
+        text: saved.text,
+        blocks: saved.blocks,
+        layerKey: layer?.key ?? null,
+        category: saved.category,
+        weblink: saved.weblink,
+        lock: saved.lock,
+        privacy: saved.privacy,
+        visibility: saved.visibility,
+        username,
+        organization: { id: orgId } as Organization,
+        userCreated: { id: me.id } as ProfileUser,
+        homefeedItem: { id: saved.id } as Homefeed,
+        phase: saved.phase,
+        roleTypes: saved.roleTypes ?? [],
+      } as any);
+    await this.homefeedRepository.update(saved.id, {
+      profileFeedItemId: copy.id,
+    });
+    saved.profileFeedItemId = copy.id;
 
     // If client asked to lock this layer now, do it and ensure members
     const allowedIds = dto.allowedMemberIds ?? opts?.allowedMemberIds ?? [];
@@ -715,6 +769,12 @@ export class HomefeedService {
     if (existing.createdBy.id !== me.id)
       throw new ForbiddenException('Only author can delete this card');
 
+    // The card and its profile copy go together.
+    if (existing.profileFeedItemId)
+      await this.homefeedRepository.manager
+        .getRepository(ProfileFeedItem)
+        .delete(existing.profileFeedItemId)
+        .catch(() => undefined);
     await this.homefeedRepository.delete(id);
   }
 
@@ -891,6 +951,43 @@ export class HomefeedService {
       meName: me.username,
     });
     return { qb, me };
+  }
+
+  /** Which of these card ids the user may see in this workspace. */
+  async visibleCardIds(
+    orgId: number,
+    username: string,
+    ids: number[],
+  ): Promise<Set<number>> {
+    if (!ids.length) return new Set();
+    const { qb } = await this.visibleCardsQuery(orgId, username);
+    const rows = await qb
+      .select('h.id', 'id')
+      .andWhere('h.id IN (:...vids)', { vids: [...new Set(ids)] })
+      .getRawMany();
+    return new Set(rows.map((r: { id: number }) => Number(r.id)));
+  }
+
+  /**
+   * The card, if this user may see it (member of its workspace, and the
+   * card is visible to them: locked spaces, teams, private cards). Not
+   * found otherwise, so hidden cards don't reveal that they exist.
+   */
+  async assertCanSeeCard(cardId: number, username: string): Promise<Homefeed> {
+    const card = await this.homefeedRepository.findOne({
+      where: { id: cardId },
+      relations: ['organization', 'createdBy'],
+    });
+    if (!card?.organization) throw new NotFoundException('Card not found');
+    let qb: SelectQueryBuilder<Homefeed>;
+    try {
+      ({ qb } = await this.visibleCardsQuery(card.organization.id, username));
+    } catch {
+      throw new NotFoundException('Card not found');
+    }
+    const ok = await qb.andWhere('h.id = :cid', { cid: cardId }).getExists();
+    if (!ok) throw new NotFoundException('Card not found');
+    return card;
   }
 
   /** Throws unless the user is an active member of the org. */

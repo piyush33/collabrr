@@ -55,7 +55,8 @@ export class OrganizationService {
     if (!user) throw new NotFoundException('ProfileUser not found');
 
     const ms = await this.memberRepo.find({
-      where: { user: { id: user.id } },
+      // Only workspaces you're still in.
+      where: { user: { id: user.id }, isActive: true },
       relations: ['organization'],
       order: { id: 'DESC' },
     });

@@ -16,35 +16,44 @@ exports.UploadController = void 0;
 const common_1 = require("@nestjs/common");
 const platform_express_1 = require("@nestjs/platform-express");
 const s3_service_1 = require("./s3.service");
+const imageOnly = (0, platform_express_1.FileInterceptor)('file', {
+    limits: { fileSize: s3_service_1.MAX_IMAGE_BYTES, files: 1 },
+});
 let UploadController = class UploadController {
     constructor(s3Service) {
         this.s3Service = s3Service;
     }
-    async uploadFeedItemImage(file) {
-        const imageUrl = await this.s3Service.uploadFile(file, 'feed-items');
+    async store(file, folder) {
+        if (!file)
+            throw new common_1.BadRequestException('Choose an image to upload');
+        if (file.size > s3_service_1.MAX_IMAGE_BYTES)
+            throw new common_1.PayloadTooLargeException('Images can be at most 10 MB');
+        const imageUrl = await this.s3Service.uploadImage(file, folder);
         return { imageUrl };
     }
-    async uploadProfileImage(file) {
-        const imageUrl = await this.s3Service.uploadFile(file, 'profile-images');
-        return { imageUrl };
+    uploadFeedItemImage(file) {
+        return this.store(file, 'feed-items');
+    }
+    uploadProfileImage(file) {
+        return this.store(file, 'profile-images');
     }
 };
 exports.UploadController = UploadController;
 __decorate([
     (0, common_1.Post)('feed-item'),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file')),
+    (0, common_1.UseInterceptors)(imageOnly),
     __param(0, (0, common_1.UploadedFile)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
-    __metadata("design:returntype", Promise)
+    __metadata("design:returntype", void 0)
 ], UploadController.prototype, "uploadFeedItemImage", null);
 __decorate([
     (0, common_1.Post)('profile'),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file')),
+    (0, common_1.UseInterceptors)(imageOnly),
     __param(0, (0, common_1.UploadedFile)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
-    __metadata("design:returntype", Promise)
+    __metadata("design:returntype", void 0)
 ], UploadController.prototype, "uploadProfileImage", null);
 exports.UploadController = UploadController = __decorate([
     (0, common_1.Controller)('uploads'),

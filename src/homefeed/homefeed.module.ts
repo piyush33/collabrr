@@ -39,6 +39,8 @@ import {
 import { ThinkService } from './think/think.service';
 import { ConvergeService } from './think/converge.service';
 import { ThinkController } from './think/think.controller';
+import { CardInteractionsService } from './card-interactions.service';
+import { CardInteractionsController } from './card-interactions.controller';
 
 @Module({
   imports: [
@@ -75,9 +77,11 @@ import { ThinkController } from './think/think.controller';
     ThinkController,
     ArtifactShareController,
     SearchController,
+    CardInteractionsController,
   ],
   providers: [
     HomefeedService,
+    CardInteractionsService,
     SearchService,
     LayerSummaryService,
     AiService,
@@ -87,6 +91,6 @@ import { ThinkController } from './think/think.controller';
     ConvergeService,
     SpaceTopicService,
   ],
-  exports: [HomefeedService],
+  exports: [HomefeedService, CardInteractionsService],
 })
 export class HomefeedModule {}

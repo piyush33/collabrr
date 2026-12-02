@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const design_partner_request_entity_1 = require("./design-partner-request.entity");
+const access_decorators_1 = require("../common/auth/access.decorators");
 const TEAM_SIZES = ['<20', '20-50', '51-200', '200+'];
 const TIME_ZONES = ['1', '2', '3+'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -77,6 +78,7 @@ let LeadsController = class LeadsController {
 };
 exports.LeadsController = LeadsController;
 __decorate([
+    (0, access_decorators_1.Public)(),
     (0, common_1.Post)(),
     (0, common_1.HttpCode)(201),
     __param(0, (0, common_1.Body)()),

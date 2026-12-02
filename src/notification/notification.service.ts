@@ -6,7 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, IsNull } from 'typeorm';
 
 import { Notification } from './notification.entity';
 import { ProfileUser } from '../profileusers/profileuser.entity';
@@ -68,6 +68,17 @@ export class NotificationService {
     if (!homefeedItem?.organization) {
       throw new BadRequestException('Homefeed item missing organization');
     }
+    // One notification per person, card and kind: liking, unliking and
+    // liking again doesn't notify twice.
+    const repeat = await this.notificationRepository.findOne({
+      where: {
+        type,
+        user: { id: actor.id },
+        homefeedItem: { id: homefeedItem.id },
+        targetUser: { id: targetUser.id },
+      },
+    });
+    if (repeat) return repeat;
     const notification = this.notificationRepository.create({
       user: actor,
       homefeedItem,
@@ -76,6 +87,33 @@ export class NotificationService {
       organization: homefeedItem.organization,
     });
     return this.notificationRepository.save(notification);
+  }
+
+  /** "X followed you" (no card). Skips a repeat while one is still unread. */
+  async createFollowNotification(
+    orgId: number,
+    actorId: number,
+    targetId: number,
+  ) {
+    if (actorId === targetId) return;
+    const repeat = await this.notificationRepository.findOne({
+      where: {
+        type: 'followed',
+        organization: { id: orgId },
+        user: { id: actorId },
+        targetUser: { id: targetId },
+        readAt: IsNull(),
+      },
+    });
+    if (repeat) return;
+    await this.notificationRepository.save(
+      this.notificationRepository.create({
+        type: 'followed',
+        organization: { id: orgId } as any,
+        user: { id: actorId } as any,
+        targetUser: { id: targetId } as any,
+      }),
+    );
   }
 
   async createLikeNotification(

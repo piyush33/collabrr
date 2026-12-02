@@ -17,12 +17,14 @@ const profilefeed_item_entity_1 = require("../profilefeed/profilefeed-item.entit
 const homefeed_entity_1 = require("../homefeed/homefeed.entity");
 const notification_entity_1 = require("../notification/notification.entity");
 const notification_module_1 = require("../notification/notification.module");
+const homefeed_module_1 = require("../homefeed/homefeed.module");
 let LikeModule = class LikeModule {
 };
 exports.LikeModule = LikeModule;
 exports.LikeModule = LikeModule = __decorate([
     (0, common_1.Module)({
         imports: [
+            homefeed_module_1.HomefeedModule,
             typeorm_1.TypeOrmModule.forFeature([
                 like_entity_1.Like,
                 profileuser_entity_1.ProfileUser,

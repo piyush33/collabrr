@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
 const organization_service_1 = require("./organization.service");
 const create_org_dto_1 = require("./dto/create-org.dto");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let OrganizationController = class OrganizationController {
     constructor(orgService) {
         this.orgService = orgService;
@@ -32,8 +33,8 @@ let OrganizationController = class OrganizationController {
         const username = req.user?.username;
         return this.orgService.createOrgAsOwner(dto, { profileUserId, username });
     }
-    async discoverByEmail(email) {
-        return this.orgService.discoverByEmail(email);
+    async discoverByEmail(req) {
+        return this.orgService.discoverByEmail(req.user?.email ?? '');
     }
     async joinOrg(orgId, req) {
         return this.orgService.joinOrgByPolicy(+orgId, req.user);
@@ -51,6 +52,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], OrganizationController.prototype, "getBySlug", null);
 __decorate([
+    (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Get)('organizations/memberships/:username'),
     __param(0, (0, common_1.Param)('username')),
     __metadata("design:type", Function),
@@ -69,13 +71,13 @@ __decorate([
 __decorate([
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, common_1.Get)('orgs/discover'),
-    __param(0, (0, common_1.Query)('email')),
+    __param(0, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", Promise)
 ], OrganizationController.prototype, "discoverByEmail", null);
 __decorate([
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, access_decorators_1.SkipOrgCheck)(),
     (0, common_1.Post)('orgs/:orgId/join'),
     __param(0, (0, common_1.Param)('orgId')),
     __param(1, (0, common_1.Req)()),

@@ -1,29 +1,48 @@
-import { Controller, Post, Param, Get, Delete } from '@nestjs/common';
-import { SaveService } from './save.service';
-import { Save } from './save.entity';
-import { ProfileUser } from '../profileusers/profileuser.entity';
+// src/save/save.controller.ts
+//
+// Saves act as the signed-in user only (@ActsAs), on cards they can see.
+// One row per person per card (CardInteractionsService); repeats are fine.
+import {
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+} from '@nestjs/common';
+import { CardInteractionsService } from '../homefeed/card-interactions.service';
+import { ActsAs } from '../common/auth/access.decorators';
 
 @Controller('saves')
 export class SaveController {
-    constructor(private readonly saveService: SaveService) { }
+  constructor(private readonly interactions: CardInteractionsService) {}
 
-    @Post('homefeed/:username/:homefeedItemId')
-    async saveItem(@Param('username') username: string, @Param('homefeedItemId') homefeedItemId: number): Promise<ProfileUser> {
-        return this.saveService.saveItem(username, homefeedItemId);
-    }
+  @ActsAs('username')
+  @Post('homefeed/:username/:homefeedItemId')
+  async add(
+    @Param('username') username: string,
+    @Param('homefeedItemId', ParseIntPipe) cardId: number,
+  ) {
+    const stats = await this.interactions.set('save', cardId, username, true);
+    return { hasSaved: true, stats };
+  }
 
-    @Get('homefeed/:username/:homefeedItemId')
-    async hasSaved(@Param('username') username: string, @Param('homefeedItemId') homefeedItemId: number): Promise<{ hasSaved: boolean }> {
-        const hasSaved = await this.saveService.hasSaved(username, homefeedItemId);
-        return { hasSaved };
-    }
+  @ActsAs('username')
+  @Get('homefeed/:username/:homefeedItemId')
+  async state(
+    @Param('username') username: string,
+    @Param('homefeedItemId', ParseIntPipe) cardId: number,
+  ) {
+    return { hasSaved: await this.interactions.has('save', cardId, username) };
+  }
 
-    @Delete('homefeed/:username/:homefeedItemId')
-    async unSaveHomefeedItem(
-        @Param('username') username: string,
-        @Param('homefeedItemId') homefeedItemId: number,
-    ): Promise<void> {
-        console.log(`Received request to unlike homefeed item. Username: ${username}, HomefeedItemId: ${homefeedItemId}`);
-        await this.saveService.unSaveItem(username, homefeedItemId);
-    }
+  @ActsAs('username')
+  @Delete('homefeed/:username/:homefeedItemId')
+  async remove(
+    @Param('username') username: string,
+    @Param('homefeedItemId', ParseIntPipe) cardId: number,
+  ) {
+    const stats = await this.interactions.set('save', cardId, username, false);
+    return { hasSaved: false, stats };
+  }
 }

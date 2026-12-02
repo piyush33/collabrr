@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { HomefeedService } from './homefeed.service';
+import { Public, ActsAs, SkipOrgCheck } from '../common/auth/access.decorators';
 
 /**
  * Public links for artifacts. The author turns a link on or off (identity
@@ -66,6 +67,7 @@ export class ArtifactShareController {
     return this.homefeed.unshare(orgId, id, this.username(req));
   }
 
+  @Public()
   @Get('public/artifacts/:token')
   shared(@Param('token') token: string) {
     return this.homefeed.findShared(token);

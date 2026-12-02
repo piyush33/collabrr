@@ -18,6 +18,7 @@ const auth_service_1 = require("./auth.service");
 const jwt_auth_guard_1 = require("./jwt-auth.guard");
 const local_auth_guard_1 = require("./local-auth.guard");
 const google_auth_library_1 = require("google-auth-library");
+const access_decorators_1 = require("../common/auth/access.decorators");
 let AuthController = class AuthController {
     constructor(authService) {
         this.authService = authService;
@@ -48,6 +49,7 @@ let AuthController = class AuthController {
 };
 exports.AuthController = AuthController;
 __decorate([
+    (0, access_decorators_1.Public)(),
     (0, common_1.UseGuards)(local_auth_guard_1.LocalAuthGuard),
     (0, common_1.Post)('login'),
     __param(0, (0, common_1.Request)()),
@@ -56,6 +58,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "login", null);
 __decorate([
+    (0, access_decorators_1.Public)(),
     (0, common_1.Post)('signup'),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
@@ -71,6 +74,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "getProfile", null);
 __decorate([
+    (0, access_decorators_1.Public)(),
     (0, common_1.Post)('google'),
     __param(0, (0, common_1.Body)('token')),
     __metadata("design:type", Function),

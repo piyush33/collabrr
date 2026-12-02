@@ -17,12 +17,14 @@ const homefeed_entity_1 = require("../homefeed/homefeed.entity");
 const repost_entity_1 = require("./repost.entity");
 const notification_entity_1 = require("../notification/notification.entity");
 const notification_module_1 = require("../notification/notification.module");
+const homefeed_module_1 = require("../homefeed/homefeed.module");
 let RepostModule = class RepostModule {
 };
 exports.RepostModule = RepostModule;
 exports.RepostModule = RepostModule = __decorate([
     (0, common_1.Module)({
         imports: [
+            homefeed_module_1.HomefeedModule,
             typeorm_1.TypeOrmModule.forFeature([
                 repost_entity_1.Repost,
                 profileuser_entity_1.ProfileUser,

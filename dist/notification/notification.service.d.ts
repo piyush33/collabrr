@@ -15,6 +15,7 @@ export declare class NotificationService {
     private assertOrgMember;
     private assertLayerMember;
     createNotification(actor: ProfileUser, homefeedItem: Homefeed, type: string, targetUser: ProfileUser): Promise<Notification>;
+    createFollowNotification(orgId: number, actorId: number, targetId: number): Promise<void>;
     createLikeNotification(likingUser: ProfileUser, homefeedItem: Homefeed): Promise<void>;
     createRepostNotification(repostingUser: ProfileUser, homefeedItem: Homefeed): Promise<void>;
     getOrgUserNotifications(orgId: number, username: string): Promise<Notification[]>;

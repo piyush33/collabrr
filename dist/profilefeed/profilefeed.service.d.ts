@@ -8,6 +8,8 @@ import { OrganizationMember } from 'src/organization/organization-member.entity'
 import { LinkedCardLayer } from 'src/homefeed/linked-card-layer.entity';
 import { LayerMember } from 'src/homefeed/layer-member.entity';
 import { Homefeed } from 'src/homefeed/homefeed.entity';
+import { HomefeedService } from '../homefeed/homefeed.service';
+import { CardInteractionsService } from '../homefeed/card-interactions.service';
 export declare class ProfileFeedService {
     private profileFeedRepository;
     private userRepository;
@@ -16,7 +18,9 @@ export declare class ProfileFeedService {
     private layerRepo;
     private layerMemberRepo;
     private homeRepo;
-    constructor(profileFeedRepository: Repository<ProfileFeedItem>, userRepository: Repository<ProfileUser>, orgRepository: Repository<Organization>, orgMemberRepo: Repository<OrganizationMember>, layerRepo: Repository<LinkedCardLayer>, layerMemberRepo: Repository<LayerMember>, homeRepo: Repository<Homefeed>);
+    private readonly homefeed;
+    private readonly interactions;
+    constructor(profileFeedRepository: Repository<ProfileFeedItem>, userRepository: Repository<ProfileUser>, orgRepository: Repository<Organization>, orgMemberRepo: Repository<OrganizationMember>, layerRepo: Repository<LinkedCardLayer>, layerMemberRepo: Repository<LayerMember>, homeRepo: Repository<Homefeed>, homefeed: HomefeedService, interactions: CardInteractionsService);
     private assertValidFeedType;
     private getUser;
     private assertOrgExists;

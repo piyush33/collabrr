@@ -8,5 +8,6 @@ export declare class Comment {
     comment: string;
     organization: Organization;
     homefeedItem: Homefeed;
+    createdAt: Date;
     replies: Reply[];
 }

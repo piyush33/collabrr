@@ -1,12 +1,38 @@
 import { CommentService } from './comment.service';
-import { CreateCommentDto } from '../dto/create-comment.dto';
-import { CreateReplyDto } from '../dto/create-reply.dto';
-import { Comment } from './comment.entity';
-import { Reply } from './reply.entity';
+import { HomefeedService } from '../homefeed/homefeed.service';
 export declare class CommentController {
-    private readonly commentService;
-    constructor(commentService: CommentService);
-    addComment(homefeedId: number, createCommentDto: CreateCommentDto): Promise<Comment>;
-    addReply(commentId: number, createReplyDto: CreateReplyDto): Promise<Reply>;
-    getComments(homefeedId: number): Promise<Comment[]>;
+    private readonly comments;
+    private readonly cards;
+    constructor(comments: CommentService, cards: HomefeedService);
+    addComment(cardId: number, body: {
+        comment?: string;
+    }, req: any): Promise<{
+        homefeedItem: any;
+        replies: any[];
+        id: number;
+        username: string;
+        image: string;
+        comment: string;
+        organization: import("../organization/organization.entity").Organization;
+        createdAt: Date;
+    }>;
+    addReply(commentId: number, body: {
+        reply?: string;
+    }, req: any): Promise<{
+        comment: any;
+        id: number;
+        username: string;
+        image: string;
+        reply: string;
+        createdAt: Date;
+    }>;
+    getComments(cardId: number, req: any): Promise<import("./comment.entity").Comment[]>;
+    deleteReply(replyId: number, req: any): Promise<{
+        id: number;
+        deleted: boolean;
+    }>;
+    deleteComment(commentId: number, req: any): Promise<{
+        id: number;
+        deleted: boolean;
+    }>;
 }

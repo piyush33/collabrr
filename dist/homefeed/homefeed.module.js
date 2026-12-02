@@ -41,6 +41,8 @@ const think_entities_1 = require("./think/think.entities");
 const think_service_1 = require("./think/think.service");
 const converge_service_1 = require("./think/converge.service");
 const think_controller_1 = require("./think/think.controller");
+const card_interactions_service_1 = require("./card-interactions.service");
+const card_interactions_controller_1 = require("./card-interactions.controller");
 let HomefeedModule = class HomefeedModule {
 };
 exports.HomefeedModule = HomefeedModule;
@@ -77,9 +79,11 @@ exports.HomefeedModule = HomefeedModule = __decorate([
             think_controller_1.ThinkController,
             artifact_share_controller_1.ArtifactShareController,
             search_controller_1.SearchController,
+            card_interactions_controller_1.CardInteractionsController,
         ],
         providers: [
             homefeed_service_1.HomefeedService,
+            card_interactions_service_1.CardInteractionsService,
             search_service_1.SearchService,
             layer_summary_service_1.LayerSummaryService,
             ai_service_1.AiService,
@@ -89,7 +93,7 @@ exports.HomefeedModule = HomefeedModule = __decorate([
             converge_service_1.ConvergeService,
             space_topic_service_1.SpaceTopicService,
         ],
-        exports: [homefeed_service_1.HomefeedService],
+        exports: [homefeed_service_1.HomefeedService, card_interactions_service_1.CardInteractionsService],
     })
 ], HomefeedModule);
 //# sourceMappingURL=homefeed.module.js.map

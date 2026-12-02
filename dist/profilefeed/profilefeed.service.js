@@ -26,6 +26,8 @@ const layer_member_entity_1 = require("../homefeed/layer-member.entity");
 const organization_member_entity_2 = require("../organization/organization-member.entity");
 const homefeed_entity_1 = require("../homefeed/homefeed.entity");
 const content_metadata_enum_1 = require("../common/enums/content-metadata.enum");
+const homefeed_service_1 = require("../homefeed/homefeed.service");
+const card_interactions_service_1 = require("../homefeed/card-interactions.service");
 const FEED_RELATION_MAP = {
     created: 'userCreated',
     liked: 'userLiked',
@@ -33,7 +35,7 @@ const FEED_RELATION_MAP = {
     saved: 'userSaved',
 };
 let ProfileFeedService = class ProfileFeedService {
-    constructor(profileFeedRepository, userRepository, orgRepository, orgMemberRepo, layerRepo, layerMemberRepo, homeRepo) {
+    constructor(profileFeedRepository, userRepository, orgRepository, orgMemberRepo, layerRepo, layerMemberRepo, homeRepo, homefeed, interactions) {
         this.profileFeedRepository = profileFeedRepository;
         this.userRepository = userRepository;
         this.orgRepository = orgRepository;
@@ -41,6 +43,8 @@ let ProfileFeedService = class ProfileFeedService {
         this.layerRepo = layerRepo;
         this.layerMemberRepo = layerMemberRepo;
         this.homeRepo = homeRepo;
+        this.homefeed = homefeed;
+        this.interactions = interactions;
     }
     assertValidFeedType(feedType) {
         if (!['created', 'liked', 'reposted', 'saved'].includes(feedType)) {
@@ -139,6 +143,9 @@ let ProfileFeedService = class ProfileFeedService {
     }
     async findAllByFeedType(orgId, subjectUsername, feedType, viewerUsername) {
         this.assertValidFeedType(feedType);
+        if ((feedType === 'liked' || feedType === 'saved') &&
+            subjectUsername !== viewerUsername)
+            return [];
         const subject = await this.getUser(subjectUsername);
         const viewer = await this.getUser(viewerUsername);
         await this.assertOrgExists(orgId);
@@ -157,54 +164,48 @@ let ProfileFeedService = class ProfileFeedService {
                 });
                 break;
             }
-            case 'liked': {
-                const likes = (await this.layerMemberRepo.manager
-                    .getRepository('Like')
-                    .find({
-                    where: {
-                        user: { id: subject.id },
-                        organization: { id: orgId },
-                    },
-                    relations: ['feedItem'],
-                    order: { id: 'DESC' },
-                }));
-                items = likes.map((l) => l.feedItem).filter(Boolean);
-                break;
-            }
+            case 'liked':
+            case 'saved':
             case 'reposted': {
-                const reposts = (await this.layerMemberRepo.manager
-                    .getRepository('Repost')
-                    .find({
-                    where: {
-                        user: { id: subject.id },
-                        organization: { id: orgId },
-                    },
-                    relations: ['feedItem'],
-                    order: { id: 'DESC' },
-                }));
-                items = reposts.map((r) => r.feedItem).filter(Boolean);
-                break;
-            }
-            case 'saved': {
-                const saves = (await this.layerMemberRepo.manager
-                    .getRepository('Save')
-                    .find({
-                    where: {
-                        user: { id: subject.id },
-                        organization: { id: orgId },
-                    },
-                    relations: ['feedItem'],
-                    order: { id: 'DESC' },
-                }));
-                items = saves.map((s) => s.feedItem).filter(Boolean);
+                const kind = feedType === 'liked'
+                    ? 'like'
+                    : feedType === 'saved'
+                        ? 'save'
+                        : 'repost';
+                const cardIds = await this.interactions.cardIdsFor(kind, orgId, subjectUsername);
+                if (cardIds.length) {
+                    const rows = await this.profileFeedRepository.query(`SELECT p.id, p."homefeedItemId" AS card FROM profile_feed_item p WHERE p."homefeedItemId" = ANY($1)`, [cardIds]);
+                    const byCard = new Map(rows.map((r) => [Number(r.card), Number(r.id)]));
+                    const pids = cardIds
+                        .map((c) => byCard.get(c))
+                        .filter((x) => x != null);
+                    const found = pids.length
+                        ? await this.profileFeedRepository.find({ where: { id: (0, typeorm_2.In)(pids) } })
+                        : [];
+                    const byId = new Map(found.map((f) => [f.id, f]));
+                    items = pids
+                        .map((id) => byId.get(id))
+                        .filter((x) => !!x);
+                }
                 break;
             }
         }
         const filtered = await this.filterByLayerLock(orgId, viewer.id, items, viewerMem.role === organization_member_entity_2.OrgRole.GUEST
             ? { viewerIsGuest: true }
             : { authorUsername: viewerUsername });
-        const spaces = await this.spacesByKey(orgId, filtered);
-        return filtered.map((i) => ({
+        const links = filtered.length
+            ? await this.profileFeedRepository.query(`SELECT id, "homefeedItemId" AS card FROM profile_feed_item WHERE id = ANY($1)`, [filtered.map((i) => i.id)])
+            : [];
+        const cardOf = new Map(links.map((l) => [Number(l.id), l.card == null ? null : Number(l.card)]));
+        const visible = await this.homefeed.visibleCardIds(orgId, viewerUsername, [...cardOf.values()].filter((c) => c != null));
+        const shown = filtered.filter((i) => {
+            const card = cardOf.get(i.id);
+            return card == null
+                ? subjectUsername === viewerUsername
+                : visible.has(card);
+        });
+        const spaces = await this.spacesByKey(orgId, shown);
+        return shown.map((i) => ({
             ...this.toDto(i),
             space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
         }));
@@ -252,12 +253,29 @@ let ProfileFeedService = class ProfileFeedService {
                 });
                 if (!hf)
                     throw new common_1.NotFoundException('Homefeed item not found');
+                if (hf.username !== username)
+                    throw new common_1.ForbiddenException('Not your card');
+                if (hf.profileFeedItemId) {
+                    const existing = await this.profileFeedRepository.findOne({
+                        where: { id: hf.profileFeedItemId },
+                    });
+                    if (existing)
+                        return this.toDto(existing);
+                }
                 feedItem.homefeedItem = hf;
                 const saved = await this.profileFeedRepository.save(feedItem);
                 hf.profileFeedItemId = saved.id;
                 await this.homeRepo.save(hf);
                 return this.toDto(saved);
             }
+        }
+        if (feedType !== 'created') {
+            const item = dto.feedItemId
+                ? await this.profileFeedRepository.findOne({
+                    where: { id: dto.feedItemId, organization: { id: orgId } },
+                })
+                : null;
+            return item ? this.toDto(item) : {};
         }
         if (!dto.feedItemId) {
             throw new common_1.BadRequestException('feedItemId is required for this feedType');
@@ -422,6 +440,8 @@ exports.ProfileFeedService = ProfileFeedService = __decorate([
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
-        typeorm_2.Repository])
+        typeorm_2.Repository,
+        homefeed_service_1.HomefeedService,
+        card_interactions_service_1.CardInteractionsService])
 ], ProfileFeedService);
 //# sourceMappingURL=profilefeed.service.js.map
