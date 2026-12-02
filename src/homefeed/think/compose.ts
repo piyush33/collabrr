@@ -290,7 +290,7 @@ Work in this order:
 2. "blocks": when changeDoc, the whole new body in order. Use {"op":"keep","keepId":"<id>"} for every block you leave exactly as it is (do not retype it); leave a block out to delete it. New or changed blocks:
    - "text": markdown in "md": "## " headings, short paragraphs, "- " or "1. " lists, **bold** for key words, [links](https://…). Cite cards as @id. One section per text block is fine. When asked to format, keep the person's wording and fix structure: headings, lists, paragraph breaks, consistent emphasis.
    - "chart": "chartKind" bar, line or pie; "labels"; "series" (each a "name" and one number per label); "chartTitle"; a one-line "caption" saying where the numbers come from. Only numbers from the cards, the body or the person's words. Never invent or estimate data; if there are no numbers, say so in the reply instead.
-   - "image": an existing picture, by "imageCardId" from the list above, or "imageUrl" only if the person gave that https link. Add a short "caption".
+   - "image": an existing picture, by "imageCardId" from the list above, or "imageUrl" only if the person gave that https link. Add a short "caption". Place each picture once: never add one that is already in the body (keep that block instead) or twice in the same body.
    - "generate-image": a new picture (illustration, diagram-like scene, cover image, mood). "imagePrompt" describes it in detail for an image model: subject, composition, style, colours; no words or lettering in the image unless the person asks. "aspectRatio" 16:9 for a wide banner, 4:3 or 1:1 otherwise. Add a short "caption". At most ${MAX_IMAGES_PER_TURN} per turn, and only when the person asks for an image, picture, illustration or visual.
    - "html": an interactive block (calculator, timeline, diagram, table with sorting, small simulation) as one self-contained HTML page with inline CSS and JavaScript, no external requests, readable on a white background, fitting any width. "height" in px (120 to 1600). Only when the person asks for something interactive, or for a diagram that a chart cannot show.
    When changeDoc is false, return "blocks": [].
@@ -435,7 +435,21 @@ Work in this order:
           break;
       }
     }
-    blocks = safeBlocks(raw);
+    // A picture goes in once: a new image block whose picture is already in
+    // the body (a kept block or an earlier new one) is dropped.
+    const keptIds = new Set(current.map((b) => b.id));
+    const seen = new Set(
+      raw
+        .filter((b) => b.type === 'image' && keptIds.has(b.id))
+        .map((b) => b.url),
+    );
+    const once = raw.filter((b) => {
+      if (b.type !== 'image' || keptIds.has(b.id)) return true;
+      if (seen.has(b.url)) return false;
+      seen.add(b.url);
+      return true;
+    });
+    blocks = safeBlocks(once);
     if (failed)
       reply = `${reply}${reply ? ' ' : ''}(${failed === 1 ? "One image couldn't be made" : "Some images couldn't be made"}; try again or describe it differently.)`;
     // An answer that would empty the doc is almost always a misread.
