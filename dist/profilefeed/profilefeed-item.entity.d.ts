@@ -37,6 +37,7 @@ export declare class ProfileFeedItem {
     reposts: Repost[];
     saves: Save[];
     homefeedItem?: Homefeed;
+    editedAt?: Date | null;
     blocks?: Block[] | null;
     phase?: Phase | null;
     roleTypes: RoleType[];

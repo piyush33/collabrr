@@ -26,6 +26,9 @@ let ArtifactShareController = class ArtifactShareController {
             throw new common_1.UnauthorizedException();
         return u;
     }
+    edit(orgId, id, body, req) {
+        return this.homefeed.edit(orgId, id, this.username(req), body ?? {});
+    }
     share(orgId, id, req) {
         return this.homefeed.share(orgId, id, this.username(req));
     }
@@ -37,6 +40,17 @@ let ArtifactShareController = class ArtifactShareController {
     }
 };
 exports.ArtifactShareController = ArtifactShareController;
+__decorate([
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Patch)('orgs/:orgId/homefeed/item/:id'),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(2, (0, common_1.Body)()),
+    __param(3, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, Object, Object]),
+    __metadata("design:returntype", void 0)
+], ArtifactShareController.prototype, "edit", null);
 __decorate([
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, common_1.Post)('orgs/:orgId/homefeed/item/:id/share'),

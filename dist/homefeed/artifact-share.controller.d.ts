@@ -3,6 +3,11 @@ export declare class ArtifactShareController {
     private readonly homefeed;
     constructor(homefeed: HomefeedService);
     private username;
+    edit(orgId: number, id: number, body: Record<string, unknown>, req: any): Promise<{
+        id: number;
+        editedAt: Date;
+        changed: string[];
+    }>;
     share(orgId: number, id: number, req: any): Promise<{
         shareToken: string;
     }>;

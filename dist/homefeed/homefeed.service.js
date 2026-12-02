@@ -20,6 +20,7 @@ const crypto_1 = require("crypto");
 const homefeed_entity_1 = require("./homefeed.entity");
 const blocks_1 = require("./blocks");
 const content_metadata_enum_1 = require("../common/enums/content-metadata.enum");
+const profilefeed_item_entity_1 = require("../profilefeed/profilefeed-item.entity");
 const user_interaction_entity_1 = require("./user-interaction.entity");
 const profileuser_entity_1 = require("../profileusers/profileuser.entity");
 const team_member_entity_1 = require("../organization/team-member.entity");
@@ -388,6 +389,81 @@ let HomefeedService = class HomefeedService {
                 rest.image = (0, blocks_1.firstImage)(rest.blocks) ?? existing.image;
         }
         await this.homefeedRepository.update(id, rest);
+    }
+    async edit(activeOrgId, id, username, body) {
+        const me = await this.loadUser(username);
+        await this.assertOrgMembership(activeOrgId, me.id);
+        const card = await this.homefeedRepository.findOne({
+            where: { id, organization: { id: activeOrgId } },
+            relations: ['createdBy'],
+        });
+        if (!card)
+            throw new common_1.NotFoundException('Card not found');
+        if (card.createdBy?.id !== me.id)
+            throw new common_1.ForbiddenException('Only the author can edit this card');
+        const str = (k, max) => {
+            if (!(k in body))
+                return undefined;
+            const v = body[k];
+            if (v == null)
+                return null;
+            if (typeof v !== 'string')
+                throw new common_1.BadRequestException(`${k} must be text`);
+            if (v.length > max)
+                throw new common_1.BadRequestException(`${k} is too long`);
+            return v;
+        };
+        const next = {};
+        const title = str('title', 500);
+        if (title !== undefined) {
+            if (!title?.trim())
+                throw new common_1.BadRequestException('A card needs a title');
+            next.title = title.trim();
+        }
+        for (const [k, max] of [
+            ['description', 5000],
+            ['text', 200000],
+            ['image', 2000],
+            ['weblink', 2000],
+        ]) {
+            const v = str(k, max);
+            if (v !== undefined)
+                next[k] = v;
+        }
+        if ('blocks' in body) {
+            const blocks = (0, blocks_1.normalizeBlocks)(body.blocks);
+            next.blocks = blocks;
+            if (blocks) {
+                next.text = (0, blocks_1.blocksText)(blocks);
+                next.image = (0, blocks_1.firstImage)(blocks) ?? next.image ?? null;
+            }
+        }
+        if ('phase' in body) {
+            const phase = (0, content_metadata_enum_1.livePhase)(body.phase);
+            if (!phase || !Object.values(content_metadata_enum_1.Phase).includes(phase))
+                throw new common_1.BadRequestException('Pick a phase');
+            next.phase = phase;
+        }
+        if ('roleTypes' in body) {
+            const valid = Object.values(content_metadata_enum_1.RoleType);
+            next.roleTypes = (Array.isArray(body.roleTypes) ? body.roleTypes : [])
+                .map(String)
+                .filter((r) => valid.includes(r));
+        }
+        const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+        const changed = Object.keys(next).filter((k) => !same(next[k], card[k]));
+        if (!changed.length)
+            return { id, editedAt: card.editedAt ?? null, changed: [] };
+        const editedAt = new Date();
+        const patch = { editedAt };
+        for (const k of changed)
+            patch[k] = next[k];
+        await this.homefeedRepository.manager.transaction(async (m) => {
+            await m.update(homefeed_entity_1.Homefeed, { id }, patch);
+            if (card.profileFeedItemId)
+                await m.update(profilefeed_item_entity_1.ProfileFeedItem, { id: card.profileFeedItemId }, patch);
+        });
+        return { id, editedAt, changed };
     }
     async share(activeOrgId, id, username) {
         const card = await this.findOne(activeOrgId, id, username);

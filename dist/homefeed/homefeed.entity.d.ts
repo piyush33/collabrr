@@ -36,6 +36,7 @@ export declare class Homefeed {
     lock: boolean;
     privacy: boolean;
     createdAt: Date;
+    editedAt?: Date | null;
     likes: Like[];
     reposts: Repost[];
     saves: Save[];

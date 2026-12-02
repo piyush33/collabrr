@@ -110,6 +110,10 @@ __decorate([
     __metadata("design:type", Date)
 ], Homefeed.prototype, "createdAt", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true }),
+    __metadata("design:type", Date)
+], Homefeed.prototype, "editedAt", void 0);
+__decorate([
     (0, typeorm_1.OneToMany)(() => like_entity_1.Like, (like) => like.homefeedItem, { cascade: true }),
     __metadata("design:type", Array)
 ], Homefeed.prototype, "likes", void 0);

@@ -20,6 +20,8 @@ export class ProfileFeedItemDto {
   userSaved?: User;
   phase?: Phase | null;
   roleTypes: RoleType[];
+  /** When the author last edited the card; null if never. */
+  editedAt?: Date | null;
   /** The space the item belongs to, with what it's about. */
   space?: { layerId: number; topic: string | null; tagline: string | null } | null;
 }
