@@ -12,9 +12,12 @@ import { Organization } from 'src/organization/organization.entity';
 import { ProfileUser } from 'src/profileusers/profileuser.entity';
 import { Homefeed } from './homefeed.entity';
 import { LayerMember } from './layer-member.entity'; // if you already have one
+import { IDX_LAYER_TOPIC_TRGM } from './search.sql';
 
 @Entity()
 @Unique(['organization', 'key'])
+// Made by SearchService at startup; declared so schema sync leaves it alone.
+@Index(IDX_LAYER_TOPIC_TRGM, { synchronize: false })
 export class LinkedCardLayer {
   @PrimaryGeneratedColumn()
   id: number;

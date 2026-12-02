@@ -8,6 +8,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.HomefeedModule = void 0;
 const artifact_share_controller_1 = require("./artifact-share.controller");
+const search_controller_1 = require("./search.controller");
+const search_service_1 = require("./search.service");
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const homefeed_entity_1 = require("./homefeed.entity");
@@ -74,9 +76,11 @@ exports.HomefeedModule = HomefeedModule = __decorate([
             feed_controller_1.FeedController,
             think_controller_1.ThinkController,
             artifact_share_controller_1.ArtifactShareController,
+            search_controller_1.SearchController,
         ],
         providers: [
             homefeed_service_1.HomefeedService,
+            search_service_1.SearchService,
             layer_summary_service_1.LayerSummaryService,
             ai_service_1.AiService,
             space_ideas_service_1.SpaceIdeasService,
