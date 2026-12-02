@@ -50,9 +50,11 @@ import { AiUsageModule } from './ai-usage/ai-usage.module';
         database: configService.get<string>('DB_NAME'),
         autoLoadEntities: true,
         synchronize: true,
-        ssl: {
-          rejectUnauthorized: false, // for RDS without providing full CA chain
-        },
+        // DB_SSL=false for a local Postgres; RDS needs SSL (no full CA chain).
+        ssl:
+          configService.get<string>('DB_SSL') === 'false'
+            ? false
+            : { rejectUnauthorized: false },
       }),
       inject: [ConfigService],
     }),

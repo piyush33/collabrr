@@ -13,6 +13,11 @@ async function bootstrap() {
         'https://collabrr.io',
         'https://web.postman.co',
         'https://postman.com',
+        // Extra origins, e.g. a local frontend on another port (comma separated).
+        ...(process.env.CORS_EXTRA_ORIGINS ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
       ];
       // Allow same-origin/server-to-server (no Origin header)
       if (!origin || allowlist.includes(origin)) return cb(null, true);
@@ -33,6 +38,7 @@ async function bootstrap() {
     maxAge: 86400,
   });
 
-  await app.listen(3000);
+  // APP_PORT lets a local copy run beside the frontend's dev server.
+  await app.listen(Number(process.env.APP_PORT) || 3000);
 }
 bootstrap();
