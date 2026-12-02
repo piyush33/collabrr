@@ -11,6 +11,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ProfileUser = void 0;
 const typeorm_1 = require("typeorm");
+const search_sql_1 = require("../homefeed/search.sql");
 const profilefeed_item_entity_1 = require("../profilefeed/profilefeed-item.entity");
 const follower_entity_1 = require("./follower.entity");
 const like_entity_1 = require("../like/like.entity");
@@ -140,6 +141,8 @@ __decorate([
     __metadata("design:type", Array)
 ], ProfileUser.prototype, "notifications", void 0);
 exports.ProfileUser = ProfileUser = __decorate([
+    (0, typeorm_1.Index)(search_sql_1.IDX_PEOPLE_NAME_TRGM, { synchronize: false }),
+    (0, typeorm_1.Index)(search_sql_1.IDX_PEOPLE_USERNAME_TRGM, { synchronize: false }),
     (0, typeorm_1.Entity)()
 ], ProfileUser);
 //# sourceMappingURL=profileuser.entity.js.map

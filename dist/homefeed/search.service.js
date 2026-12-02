@@ -70,7 +70,7 @@ let SearchService = class SearchService {
         const q = (rawQ ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_Q);
         const limit = Math.min(Math.max(Number(rawLimit) || 30, 1), 60);
         if (!q)
-            return { q, card: null, spaces: [], cards: [], total: 0 };
+            return { q, people: [], card: null, spaces: [], cards: [], total: 0 };
         const pre = prefixQuery(q);
         const tsq = pre
             ? `(websearch_to_tsquery('english', :q) || to_tsquery('english', :pre))`
@@ -83,14 +83,16 @@ let SearchService = class SearchService {
             userLike: `${q.replace(/^@/, '').replace(/[\\%_]/g, (m) => `\\${m}`)}%`,
         };
         const num = cardNumber(q);
-        const [card, cards, total, spaces] = await Promise.all([
+        const [card, cards, total, spaces, people] = await Promise.all([
             num ? this.byNumber(orgId, username, num) : Promise.resolve(null),
             this.cards(orgId, username, doc, tsq, params, limit),
             this.count(orgId, username, doc, tsq, params),
             this.spaces(orgId, username, tsq, params),
+            num ? Promise.resolve([]) : this.people(orgId, q, pre),
         ]);
         return {
             q,
+            people,
             card,
             spaces,
             cards: cards.filter((c) => c.id !== card?.id),
@@ -203,6 +205,55 @@ let SearchService = class SearchService {
             matched: ['number'],
             snippet: null,
         };
+    }
+    async people(orgId, raw, pre) {
+        const q = raw.replace(/^@/, '').trim();
+        if (!q)
+            return [];
+        const esc = q.replace(/[\\%_]/g, (m) => `\\${m}`);
+        const tsq = `(websearch_to_tsquery('english', $2) || COALESCE(to_tsquery('english', NULLIF($3, '')), ''::tsquery))`;
+        const about = `to_tsvector('english', COALESCE(u.tagline, '') || ' ' || COALESCE(u.bio, '') || ' ' || COALESCE(u.location, ''))`;
+        const sim = (col) => this.trgm ? `word_similarity($2, COALESCE(${col}, ''))` : '0';
+        const near = (col) => this.trgm ? ` OR $2 <% COALESCE(${col}, '')` : '';
+        const rows = await this.db.query(`SELECT u.username, u.name, u.tagline, u.image, u.location,
+         (u.username ILIKE $4 OR u.username ILIKE $5 ${near('u.username')}) AS in_username,
+         (u.name ILIKE $5 ${near('u.name')}) AS in_name,
+         (${about} @@ ${tsq}) AS in_profile,
+         ts_headline('english', COALESCE(u.bio, '') || ' ' || COALESCE(u.tagline, ''), ${tsq},
+           'StartSel=«, StopSel=», MaxWords=20, MinWords=8, MaxFragments=1') AS snippet,
+         (CASE WHEN lower(u.username) = lower($2) THEN 3 ELSE 0 END
+          + CASE WHEN u.username ILIKE $4 THEN 1.5 ELSE 0 END
+          + CASE WHEN u.name ILIKE $4 OR u.name ILIKE ('% ' || $4) THEN 1.2 ELSE 0 END
+          + ${sim('u.name')} + ${sim('u.username')}
+          + ts_rank_cd(${about}, ${tsq})) AS score
+       FROM organization_member m
+       JOIN profile_user u ON u.id = m."userId"
+       WHERE m."organizationId" = $1 AND m."isActive"
+         AND (u.username ILIKE $5 OR u.name ILIKE $5 ${near('u.name')} ${near('u.username')} OR ${about} @@ ${tsq})
+       ORDER BY score DESC, u.username
+       LIMIT 8`, [orgId, q, pre, `${esc}%`, `%${esc}%`]);
+        return rows.map((r) => {
+            const matched = [];
+            if (r.in_username)
+                matched.push('username');
+            if (r.in_name)
+                matched.push('name');
+            if (r.in_profile)
+                matched.push('profile');
+            return {
+                username: r.username,
+                name: r.name,
+                tagline: r.tagline,
+                image: r.image,
+                location: r.location,
+                matched,
+                snippet: r.in_profile &&
+                    typeof r.snippet === 'string' &&
+                    r.snippet.includes('«')
+                    ? r.snippet.trim()
+                    : null,
+            };
+        });
     }
     async spaces(orgId, username, tsq, params) {
         const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);

@@ -24,8 +24,18 @@ export type SearchSpace = {
     openCardId: number;
     lastActivity: Date;
 };
+export type SearchPerson = {
+    username: string;
+    name: string | null;
+    tagline: string | null;
+    image: string | null;
+    location: string | null;
+    matched: ('username' | 'name' | 'profile')[];
+    snippet: string | null;
+};
 export type SearchResult = {
     q: string;
+    people: SearchPerson[];
     card: SearchCard | null;
     spaces: SearchSpace[];
     cards: SearchCard[];
@@ -47,5 +57,6 @@ export declare class SearchService implements OnModuleInit {
     private cards;
     private count;
     private byNumber;
+    private people;
     private spaces;
 }

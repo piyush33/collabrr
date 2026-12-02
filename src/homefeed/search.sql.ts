@@ -9,6 +9,8 @@ export const SEARCH_VERSION = 1;
 export const IDX_CARD_FTS = `idx_homefeed_search_v${SEARCH_VERSION}`;
 export const IDX_CARD_TITLE_TRGM = 'idx_homefeed_title_trgm';
 export const IDX_LAYER_TOPIC_TRGM = 'idx_layer_topic_trgm';
+export const IDX_PEOPLE_NAME_TRGM = 'idx_profile_user_name_trgm';
+export const IDX_PEOPLE_USERNAME_TRGM = 'idx_profile_user_username_trgm';
 
 /**
  * Hybrid-doc text the card's `text` doesn't carry: chart titles, labels and
@@ -48,6 +50,8 @@ export const SETUP = (trgm: boolean) => [
     ? [
         `CREATE INDEX IF NOT EXISTS ${IDX_CARD_TITLE_TRGM} ON homefeed USING gin (title gin_trgm_ops)`,
         `CREATE INDEX IF NOT EXISTS ${IDX_LAYER_TOPIC_TRGM} ON linked_card_layer USING gin (topic gin_trgm_ops)`,
+        `CREATE INDEX IF NOT EXISTS ${IDX_PEOPLE_NAME_TRGM} ON profile_user USING gin (name gin_trgm_ops)`,
+        `CREATE INDEX IF NOT EXISTS ${IDX_PEOPLE_USERNAME_TRGM} ON profile_user USING gin (username gin_trgm_ops)`,
       ]
     : []),
 ];
