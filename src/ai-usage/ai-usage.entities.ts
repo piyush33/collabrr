@@ -62,7 +62,7 @@ export class AiUsageEvent {
   @Column({ default: true })
   priceKnown: boolean;
 
-  /** Work a person asked for. Background upkeep isn't billed to the org. */
+  /** Billed to the org (all work done for it, background upkeep included). */
   @Column({ default: true })
   billable: boolean;
 

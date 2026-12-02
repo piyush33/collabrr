@@ -103,7 +103,7 @@ let SpaceTopicService = class SpaceTopicService {
                         username: null,
                         feature: 'space-topic',
                         layerId: s.id,
-                        billable: false,
+                        billable: true,
                     }, () => this.refresh(s.id, s.sig, apiKey, model));
                 }
                 catch (e) {

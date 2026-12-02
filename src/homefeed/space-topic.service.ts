@@ -131,14 +131,14 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
         );
       for (const s of due) {
         try {
-          // Background upkeep: metered to the org, not billed to it.
+          // Background upkeep for this org's space: billed to the org like any AI use.
           await withAi(
             {
               orgId: s.org,
               username: null,
               feature: 'space-topic',
               layerId: s.id,
-              billable: false,
+              billable: true,
             },
             () => this.refresh(s.id, s.sig, apiKey, model),
           );
