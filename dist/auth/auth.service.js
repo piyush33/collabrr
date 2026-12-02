@@ -125,7 +125,9 @@ let AuthService = class AuthService {
         user.password = await bcrypt.hash(userDto.password, 10);
         const created = await this.usersService.create(user);
         await this.ensureProfileUser(created.name, created.username, created.email);
-        return created;
+        const { password: _hash, ...safe } = created;
+        void _hash;
+        return safe;
     }
 };
 exports.AuthService = AuthService;
