@@ -12,7 +12,12 @@ import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { Homefeed, Visibility } from './homefeed.entity';
 import { normalizeBlocks, blocksText, firstImage } from './blocks';
-import { Phase, livePhase } from 'src/common/enums/content-metadata.enum';
+import {
+  Phase,
+  RoleType,
+  livePhase,
+} from 'src/common/enums/content-metadata.enum';
+import { ProfileFeedItem } from 'src/profilefeed/profilefeed-item.entity';
 import { UserInteraction } from './user-interaction.entity';
 import { ProfileUser } from 'src/profileusers/profileuser.entity';
 import { TeamMember } from 'src/organization/team-member.entity';
@@ -553,6 +558,95 @@ export class HomefeedService {
         rest.image = firstImage(rest.blocks) ?? existing.image;
     }
     await this.homefeedRepository.update(id, rest);
+  }
+
+  // ---------- Editing ----------
+
+  /**
+   * The author edits what their card says: title, description, body (text
+   * or hybrid blocks), image, link, phase and role types. Who wrote it, its
+   * space, visibility and share link don't change here. The card's profile
+   * copy gets the same content. `editedAt` is set only when something
+   * actually changed.
+   */
+  async edit(
+    activeOrgId: number,
+    id: number,
+    username: string,
+    body: Record<string, unknown>,
+  ) {
+    const me = await this.loadUser(username);
+    await this.assertOrgMembership(activeOrgId, me.id);
+    const card = await this.homefeedRepository.findOne({
+      where: { id, organization: { id: activeOrgId } },
+      relations: ['createdBy'],
+    });
+    if (!card) throw new NotFoundException('Card not found');
+    if (card.createdBy?.id !== me.id)
+      throw new ForbiddenException('Only the author can edit this card');
+
+    const str = (k: string, max: number): string | null | undefined => {
+      if (!(k in body)) return undefined;
+      const v = body[k];
+      if (v == null) return null;
+      if (typeof v !== 'string')
+        throw new BadRequestException(`${k} must be text`);
+      if (v.length > max) throw new BadRequestException(`${k} is too long`);
+      return v;
+    };
+    const next: Partial<Homefeed> = {};
+    const title = str('title', 500);
+    if (title !== undefined) {
+      if (!title?.trim()) throw new BadRequestException('A card needs a title');
+      next.title = title.trim();
+    }
+    for (const [k, max] of [
+      ['description', 5000],
+      ['text', 200000],
+      ['image', 2000],
+      ['weblink', 2000],
+    ] as const) {
+      const v = str(k, max);
+      if (v !== undefined) (next as any)[k] = v;
+    }
+    if ('blocks' in body) {
+      const blocks = normalizeBlocks(body.blocks as any);
+      next.blocks = blocks;
+      if (blocks) {
+        next.text = blocksText(blocks);
+        next.image = firstImage(blocks) ?? next.image ?? null;
+      }
+    }
+    if ('phase' in body) {
+      const phase = livePhase(body.phase as any);
+      if (!phase || !(Object.values(Phase) as string[]).includes(phase))
+        throw new BadRequestException('Pick a phase');
+      next.phase = phase;
+    }
+    if ('roleTypes' in body) {
+      const valid = Object.values(RoleType) as string[];
+      next.roleTypes = (Array.isArray(body.roleTypes) ? body.roleTypes : [])
+        .map(String)
+        .filter((r) => valid.includes(r)) as RoleType[];
+    }
+
+    const same = (a: unknown, b: unknown) =>
+      JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const changed = Object.keys(next).filter(
+      (k) => !same((next as any)[k], (card as any)[k]),
+    );
+    if (!changed.length)
+      return { id, editedAt: card.editedAt ?? null, changed: [] };
+
+    const editedAt = new Date();
+    const patch: any = { editedAt };
+    for (const k of changed) patch[k] = (next as any)[k];
+    await this.homefeedRepository.manager.transaction(async (m) => {
+      await m.update(Homefeed, { id }, patch);
+      if (card.profileFeedItemId)
+        await m.update(ProfileFeedItem, { id: card.profileFeedItemId }, patch);
+    });
+    return { id, editedAt, changed };
   }
 
   // ---------- Public links (artifacts) ----------

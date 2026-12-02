@@ -19,6 +19,7 @@ export declare class ProfileFeedItemDto {
     userSaved?: User;
     phase?: Phase | null;
     roleTypes: RoleType[];
+    editedAt?: Date | null;
     space?: {
         layerId: number;
         topic: string | null;

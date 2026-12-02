@@ -91,6 +91,10 @@ export class Homefeed {
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   createdAt: Date;
 
+  /** When the author last changed what the card says (null if never). */
+  @Column({ type: 'timestamptz', nullable: true })
+  editedAt?: Date | null;
+
   @OneToMany(() => Like, (like) => like.homefeedItem, { cascade: true })
   likes: Like[];
 

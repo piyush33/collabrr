@@ -1,5 +1,6 @@
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Homefeed } from './homefeed.entity';
+import { RoleType } from 'src/common/enums/content-metadata.enum';
 import { UserInteraction } from './user-interaction.entity';
 import { ProfileUser } from 'src/profileusers/profileuser.entity';
 import { TeamMember } from 'src/organization/team-member.entity';
@@ -37,6 +38,11 @@ export declare class HomefeedService {
         allowedMemberIds?: number[];
     }): Promise<Homefeed>;
     update(activeOrgId: number, id: number, username: string, patch: Partial<Homefeed>): Promise<void>;
+    edit(activeOrgId: number, id: number, username: string, body: Record<string, unknown>): Promise<{
+        id: number;
+        editedAt: Date;
+        changed: string[];
+    }>;
     share(activeOrgId: number, id: number, username: string): Promise<{
         shareToken: string;
     }>;
@@ -53,7 +59,7 @@ export declare class HomefeedService {
         username: string;
         picture: string;
         createdAt: Date;
-        roleTypes: import("src/common/enums/content-metadata.enum").RoleType[];
+        roleTypes: RoleType[];
         organization: string;
     }>;
     remove(activeOrgId: number, id: number, username: string): Promise<void>;

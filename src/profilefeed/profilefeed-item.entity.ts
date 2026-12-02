@@ -100,6 +100,10 @@ export class ProfileFeedItem {
   @JoinColumn({ name: 'homefeedItemId' }) // creates FK column "homefeedItemId"
   homefeedItem?: Homefeed;
 
+  /** When the author last edited the card (mirrored from the homefeed card). */
+  @Column({ type: 'timestamptz', nullable: true })
+  editedAt?: Date | null;
+
   /** Hybrid body, mirrored from the homefeed card. */
   @Column({ type: 'jsonb', nullable: true })
   blocks?: Block[] | null;

@@ -402,6 +402,7 @@ let ProfileFeedService = class ProfileFeedService {
             privacy: feedItem.privacy,
             phase: feedItem.phase ?? null,
             roleTypes: feedItem.roleTypes ?? [],
+            editedAt: feedItem.editedAt ?? null,
         };
     }
 };
