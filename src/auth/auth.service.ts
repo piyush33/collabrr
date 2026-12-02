@@ -124,6 +124,9 @@ export class AuthService {
     // Ensure ProfileUser exists
     await this.ensureProfileUser(created.name, created.username, created.email);
 
-    return created;
+    // Never send the password hash back.
+    const { password: _hash, ...safe } = created;
+    void _hash;
+    return safe as User;
   }
 }
