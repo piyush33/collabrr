@@ -22,6 +22,7 @@ const layer_summary_service_1 = require("../layer-summary.service");
 const homefeed_service_1 = require("../homefeed.service");
 const ai_prompts_1 = require("./ai-prompts");
 const gemini_1 = require("./gemini");
+const ai_context_1 = require("../../ai-usage/ai-context");
 const STALE_MS = 2 * 60 * 1000;
 const SIGNATURE_RE = /^[a-f0-9]{64}$/;
 let AiService = class AiService {
@@ -87,7 +88,7 @@ let AiService = class AiService {
         }, { conflictPaths: ['layer', 'kind', 'signature'] });
         await this.jobs.update({ layer: { id: layerId }, kind, signature }, { updatedAt: new Date() });
         this.running.add(key);
-        void this.run(orgId, layerId, username, prepared, apiKey, model).finally(() => this.running.delete(key));
+        (0, ai_context_1.withAi)({ orgId, username, feature: prepared.kind, layerId, billable: true }, () => void this.run(orgId, layerId, username, prepared, apiKey, model).finally(() => this.running.delete(key)));
         return { status: 'pending', signature };
     }
     async status(orgId, layerId, username, kindParam, signature) {

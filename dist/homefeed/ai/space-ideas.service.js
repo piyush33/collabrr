@@ -22,6 +22,7 @@ const homefeed_service_1 = require("../homefeed.service");
 const gemini_1 = require("./gemini");
 const space_ideas_1 = require("./space-ideas");
 const ai_prompts_1 = require("./ai-prompts");
+const ai_context_1 = require("../../ai-usage/ai-context");
 const MAX_FEED = 500;
 const STALE_MS = 3 * 60 * 1000;
 const KEEP_PER_SCOPE = 5;
@@ -111,7 +112,7 @@ let SpaceIdeasService = class SpaceIdeasService {
         }, { conflictPaths: ['organization', 'kind', 'scope', 'signature'] });
         await this.rows.update({ organization: { id: orgId }, kind: space_ideas_1.SPACE_IDEAS_KIND, scope, signature }, { updatedAt: new Date() });
         this.running.add(key);
-        void this.run(orgId, scope, prepared, apiKey, model).finally(() => this.running.delete(key));
+        (0, ai_context_1.withAi)({ orgId, username, feature: 'space-ideas', billable: true }, () => void this.run(orgId, scope, prepared, apiKey, model).finally(() => this.running.delete(key)));
         return { status: 'pending', signature };
     }
     async status(orgId, username, category, signature) {

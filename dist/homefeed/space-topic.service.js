@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const gemini_1 = require("./ai/gemini");
+const ai_context_1 = require("../ai-usage/ai-context");
 const num = (v, d) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d;
 const SWEEP_EVERY_MS = num(process.env.SPACE_TOPIC_SWEEP_MINUTES, 10) * 60_000;
 const FIRST_SWEEP_MS = 30_000;
@@ -82,7 +83,7 @@ let SpaceTopicService = class SpaceTopicService {
             const { apiKey, model } = (0, gemini_1.geminiConfig)();
             if (!apiKey)
                 return;
-            const due = await this.db.query(`SELECT l.id, c.sig FROM linked_card_layer l
+            const due = await this.db.query(`SELECT l.id, c.sig, l."organizationId" AS org FROM linked_card_layer l
          JOIN (
            SELECT h."layerId" AS id, ${FINGERPRINT} AS sig
            FROM homefeed h WHERE h."layerId" IS NOT NULL AND ${PUBLIC_CARD}
@@ -97,7 +98,13 @@ let SpaceTopicService = class SpaceTopicService {
          LIMIT $3`, [TTL_SECONDS, CLAIM_SECONDS, PER_SWEEP]);
             for (const s of due) {
                 try {
-                    await this.refresh(s.id, s.sig, apiKey, model);
+                    await (0, ai_context_1.withAi)({
+                        orgId: s.org,
+                        username: null,
+                        feature: 'space-topic',
+                        layerId: s.id,
+                        billable: false,
+                    }, () => this.refresh(s.id, s.sig, apiKey, model));
                 }
                 catch (e) {
                     this.log.warn(`space ${s.id}: ${e.message}`);

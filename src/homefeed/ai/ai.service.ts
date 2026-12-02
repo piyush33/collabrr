@@ -20,6 +20,7 @@ import {
   prepare,
 } from './ai-prompts';
 import { AiError, geminiConfig } from './gemini';
+import { withAi } from '../../ai-usage/ai-context';
 
 // A pending job older than this is treated as lost (e.g. the server
 // restarted mid-run) and may be started again.
@@ -125,8 +126,18 @@ export class AiService {
     );
 
     this.running.add(key);
-    void this.run(orgId, layerId, username, prepared, apiKey, model).finally(
-      () => this.running.delete(key),
+    // Metered as this person's work in this org (ai-usage).
+    withAi(
+      { orgId, username, feature: prepared.kind, layerId, billable: true },
+      () =>
+        void this.run(
+          orgId,
+          layerId,
+          username,
+          prepared,
+          apiKey,
+          model,
+        ).finally(() => this.running.delete(key)),
     );
     return { status: 'pending', signature };
   }

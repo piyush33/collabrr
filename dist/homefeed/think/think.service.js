@@ -23,6 +23,7 @@ const think_entities_1 = require("./think.entities");
 const converge_service_1 = require("./converge.service");
 const think_prompts_1 = require("./think-prompts");
 const compose_1 = require("./compose");
+const ai_context_1 = require("../../ai-usage/ai-context");
 const STALE_MS = 3 * 60 * 1000;
 const KEEP_MS = 24 * 3600 * 1000;
 const KINDS = [
@@ -75,7 +76,13 @@ let ThinkService = class ThinkService {
             result: null,
             error: null,
         });
-        void this.run(task.id, kind, layerId, body, orgId, username);
+        (0, ai_context_1.withAi)({
+            orgId,
+            username,
+            feature: kind,
+            layerId: layerId ?? null,
+            billable: true,
+        }, () => void this.run(task.id, kind, layerId, body, orgId, username));
         void this.tasks
             .delete({ updatedAt: (0, typeorm_2.LessThan)(new Date(Date.now() - KEEP_MS)) })
             .catch(() => undefined);
