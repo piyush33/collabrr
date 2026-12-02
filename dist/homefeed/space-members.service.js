@@ -16,9 +16,11 @@ exports.SpaceMembersService = void 0;
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
+const notification_service_1 = require("../notification/notification.service");
 let SpaceMembersService = class SpaceMembersService {
-    constructor(db) {
+    constructor(db, notifications) {
         this.db = db;
+        this.notifications = notifications;
     }
     async ctx(orgId, layerId, username) {
         const [r] = await this.db.query(`SELECT l.id, l."isLocked" AS locked, l."createdById" AS creator, u.id AS uid, m.role AS "orgRole",
@@ -72,6 +74,9 @@ let SpaceMembersService = class SpaceMembersService {
         if (!t)
             throw new common_1.NotFoundException('That person is not in this workspace. Invite them by email instead.');
         await this.setMember(layerId, t.id, true);
+        await this.notifications
+            .createSpaceAddedNotification(orgId, layerId, c.uid, t.id)
+            .catch(() => undefined);
         return this.list(orgId, layerId, actor);
     }
     async remove(orgId, layerId, actor, target) {
@@ -113,6 +118,7 @@ exports.SpaceMembersService = SpaceMembersService;
 exports.SpaceMembersService = SpaceMembersService = __decorate([
     (0, common_1.Injectable)(),
     __param(0, (0, typeorm_1.InjectDataSource)()),
-    __metadata("design:paramtypes", [typeorm_2.DataSource])
+    __metadata("design:paramtypes", [typeorm_2.DataSource,
+        notification_service_1.NotificationService])
 ], SpaceMembersService);
 //# sourceMappingURL=space-members.service.js.map

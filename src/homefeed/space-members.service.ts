@@ -12,10 +12,14 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { NotificationService } from '../notification/notification.service';
 
 @Injectable()
 export class SpaceMembersService {
-  constructor(@InjectDataSource() private readonly db: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly notifications: NotificationService,
+  ) {}
 
   private async ctx(orgId: number, layerId: number, username: string) {
     const [r] = await this.db.query(
@@ -103,6 +107,9 @@ export class SpaceMembersService {
         'That person is not in this workspace. Invite them by email instead.',
       );
     await this.setMember(layerId, t.id, true);
+    await this.notifications
+      .createSpaceAddedNotification(orgId, layerId, c.uid, t.id)
+      .catch(() => undefined);
     return this.list(orgId, layerId, actor);
   }
 

@@ -9,6 +9,7 @@ import { Homefeed } from 'src/homefeed/homefeed.entity';
 import { OrganizationMember } from 'src/organization/organization-member.entity';
 import { LayerMember } from 'src/homefeed/layer-member.entity';
 import { Organization } from 'src/organization/organization.entity';
+import { LinkedCardLayer } from 'src/homefeed/linked-card-layer.entity';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { Organization } from 'src/organization/organization.entity';
       Organization,
       OrganizationMember,
       LayerMember,
+      LinkedCardLayer,
     ]),
   ],
   controllers: [NotificationController],

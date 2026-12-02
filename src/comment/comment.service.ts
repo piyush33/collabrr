@@ -16,6 +16,7 @@ import { Comment } from './comment.entity';
 import { Reply } from './reply.entity';
 import { Homefeed } from '../homefeed/homefeed.entity';
 import { ProfileUser } from '../profileusers/profileuser.entity';
+import { NotificationService } from '../notification/notification.service';
 
 const MAX = 4000;
 const clean = (s: unknown) => {
@@ -37,6 +38,7 @@ export class CommentService {
     private homefeedRepository: Repository<Homefeed>,
     @InjectRepository(ProfileUser)
     private profiles: Repository<ProfileUser>,
+    private readonly notifications: NotificationService,
   ) {}
 
   private async picture(username: string) {
@@ -53,6 +55,9 @@ export class CommentService {
       organization: card.organization,
     });
     const saved = await this.commentRepository.save(comment);
+    await this.notifications
+      .createCommentNotifications(card.id, username, saved.comment)
+      .catch(() => undefined);
     return { ...saved, homefeedItem: undefined, replies: [] };
   }
 
@@ -69,6 +74,7 @@ export class CommentService {
   async addReply(commentId: number, username: string, text: unknown) {
     const comment = await this.commentRepository.findOne({
       where: { id: commentId },
+      relations: ['homefeedItem'],
     });
     if (!comment) throw new NotFoundException('Comment not found');
     const reply = this.replyRepository.create({
@@ -78,6 +84,10 @@ export class CommentService {
       comment,
     });
     const saved = await this.replyRepository.save(reply);
+    if (comment.homefeedItem)
+      await this.notifications
+        .createCommentNotifications(comment.homefeedItem.id, username, saved.reply, comment.username)
+        .catch(() => undefined);
     return { ...saved, comment: undefined };
   }
 

@@ -14,6 +14,7 @@ const typeorm_1 = require("typeorm");
 const profileuser_entity_1 = require("../profileusers/profileuser.entity");
 const homefeed_entity_1 = require("../homefeed/homefeed.entity");
 const organization_entity_1 = require("../organization/organization.entity");
+const linked_card_layer_entity_1 = require("../homefeed/linked-card-layer.entity");
 let Notification = class Notification {
     get isRead() {
         return !!this.readAt;
@@ -50,6 +51,14 @@ __decorate([
     }),
     __metadata("design:type", profileuser_entity_1.ProfileUser)
 ], Notification.prototype, "targetUser", void 0);
+__decorate([
+    (0, typeorm_1.ManyToOne)(() => linked_card_layer_entity_1.LinkedCardLayer, { nullable: true, onDelete: 'CASCADE' }),
+    __metadata("design:type", linked_card_layer_entity_1.LinkedCardLayer)
+], Notification.prototype, "layer", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 200, nullable: true }),
+    __metadata("design:type", String)
+], Notification.prototype, "snippet", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' }),
     __metadata("design:type", Date)

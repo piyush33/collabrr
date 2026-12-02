@@ -1,7 +1,9 @@
 import { DataSource } from 'typeorm';
+import { NotificationService } from '../notification/notification.service';
 export declare class SpaceMembersService {
     private readonly db;
-    constructor(db: DataSource);
+    private readonly notifications;
+    constructor(db: DataSource, notifications: NotificationService);
     private ctx;
     access(orgId: number, layerId: number, username: string): Promise<{
         isLocked: boolean;

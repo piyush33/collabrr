@@ -11,6 +11,7 @@ import { LayerMember } from 'src/homefeed/layer-member.entity';
 
 @Module({
   imports: [
+    // Entities registered so the tables exist; the service uses SQL.
     TypeOrmModule.forFeature([
       Message,
       ProfileUser,

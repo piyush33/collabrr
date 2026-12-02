@@ -3,12 +3,14 @@ import { Comment } from './comment.entity';
 import { Reply } from './reply.entity';
 import { Homefeed } from '../homefeed/homefeed.entity';
 import { ProfileUser } from '../profileusers/profileuser.entity';
+import { NotificationService } from '../notification/notification.service';
 export declare class CommentService {
     private commentRepository;
     private replyRepository;
     private homefeedRepository;
     private profiles;
-    constructor(commentRepository: Repository<Comment>, replyRepository: Repository<Reply>, homefeedRepository: Repository<Homefeed>, profiles: Repository<ProfileUser>);
+    private readonly notifications;
+    constructor(commentRepository: Repository<Comment>, replyRepository: Repository<Reply>, homefeedRepository: Repository<Homefeed>, profiles: Repository<ProfileUser>, notifications: NotificationService);
     private picture;
     addComment(card: Homefeed, username: string, text: unknown): Promise<{
         homefeedItem: any;

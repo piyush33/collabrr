@@ -20,8 +20,9 @@ let NotificationController = class NotificationController {
     constructor(notificationService) {
         this.notificationService = notificationService;
     }
-    async getOrgUserNotifications(orgId, username) {
-        return this.notificationService.getOrgUserNotifications(orgId, username);
+    async getOrgUserNotifications(orgId, username, before) {
+        const b = Number(before);
+        return this.notificationService.list(orgId, username, Number.isInteger(b) && b > 0 ? b : undefined);
     }
     unreadCount(orgId, username) {
         return this.notificationService
@@ -45,8 +46,9 @@ __decorate([
     (0, common_1.Get)('orgs/:orgId/notifications/user/:username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Query)('before')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String]),
+    __metadata("design:paramtypes", [Number, String, String]),
     __metadata("design:returntype", Promise)
 ], NotificationController.prototype, "getOrgUserNotifications", null);
 __decorate([

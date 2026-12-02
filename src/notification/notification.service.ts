@@ -1,336 +1,256 @@
 // src/notification/notification.service.ts
-import {
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-  BadRequestException,
-} from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull } from 'typeorm';
-
-import { Notification } from './notification.entity';
+//
+// Updates for one person in one workspace: likes, reposts, comments and
+// replies on their cards, @mentions, new followers, being added to a space.
+// Nobody is told about a card they can't see (a locked space, a private or
+// team card): that's checked when the update is made and again when it's
+// listed, since access can change in between. Repeats are collapsed (liking,
+// unliking and liking again notifies once).
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { ProfileUser } from '../profileusers/profileuser.entity';
-import { Homefeed, Visibility } from '../homefeed/homefeed.entity';
-import { OrganizationMember } from 'src/organization/organization-member.entity';
-import { LayerMember } from 'src/homefeed/layer-member.entity';
+import { Homefeed } from '../homefeed/homefeed.entity';
+import { cardVisibleTo } from '../common/visibility.sql';
 
-const MENTION_RE = /@(\w+)/g;
+const MENTION_RE = /@([A-Za-z0-9_.]+)/g;
+
+export type NotificationType =
+  | 'liked'
+  | 'reposted'
+  | 'commented'
+  | 'replied'
+  | 'mentioned'
+  | 'followed'
+  | 'space_added';
+
+type New = {
+  type: NotificationType;
+  orgId: number;
+  actorId: number;
+  targetId: number;
+  cardId?: number | null;
+  layerId?: number | null;
+  snippet?: string | null;
+};
+
+const clip = (s?: string | null) =>
+  s ? (s.length > 180 ? `${s.slice(0, 179)}…` : s) : null;
 
 @Injectable()
 export class NotificationService {
-  constructor(
-    @InjectRepository(Notification)
-    private notificationRepository: Repository<Notification>,
-    @InjectRepository(ProfileUser)
-    private userRepository: Repository<ProfileUser>,
-    @InjectRepository(Homefeed)
-    private homefeedRepository: Repository<Homefeed>,
-    @InjectRepository(OrganizationMember)
-    private orgMemberRepo: Repository<OrganizationMember>,
-    @InjectRepository(LayerMember)
-    private layerMemberRepo: Repository<LayerMember>,
-  ) {}
+  private readonly log = new Logger('Notifications');
 
-  // ---------- helpers ----------
-  private async getUserByUsername(username: string) {
-    const u = await this.userRepository.findOne({ where: { username } });
-    if (!u) throw new NotFoundException('User not found');
-    return u;
-  }
-  private async assertOrgMember(orgId: number, userId: number) {
-    const m = await this.orgMemberRepo.findOne({
-      where: {
-        organization: { id: orgId },
-        user: { id: userId },
-        isActive: true,
-      },
-    });
-    if (!m) throw new ForbiddenException('Not an organization member');
-  }
-  private async assertLayerMember(layerId: number, userId: number) {
-    const m = await this.layerMemberRepo.findOne({
-      where: { layer: { id: layerId }, user: { id: userId } },
-    });
-    if (!m) throw new ForbiddenException('Not a layer member');
+  constructor(@InjectDataSource() private readonly db: DataSource) {}
+
+  private async me(orgId: number, username: string): Promise<number> {
+    const [r] = await this.db.query(
+      `SELECT u.id FROM profile_user u JOIN organization_member m ON m."userId" = u.id
+       WHERE u.username = $1 AND m."organizationId" = $2 AND m."isActive"`,
+      [username, orgId],
+    );
+    if (!r) throw new ForbiddenException('Not a member of this workspace');
+    return r.id;
   }
 
-  // ---------- creation ----------
   /**
-   * Always sets organization from the card's organization.
-   * Optionally you could deduplicate (unique on type+item+target) if desired.
+   * Make one update. Skipped for yourself, for people outside the workspace,
+   * for a card they can't see, and when the same one already exists (for
+   * follows and space adds: while it's still unread).
    */
-  async createNotification(
-    actor: ProfileUser,
-    homefeedItem: Homefeed,
-    type: string,
-    targetUser: ProfileUser,
-  ): Promise<Notification> {
-    if (!homefeedItem?.organization) {
-      throw new BadRequestException('Homefeed item missing organization');
-    }
-    // One notification per person, card and kind: liking, unliking and
-    // liking again doesn't notify twice.
-    const repeat = await this.notificationRepository.findOne({
-      where: {
-        type,
-        user: { id: actor.id },
-        homefeedItem: { id: homefeedItem.id },
-        targetUser: { id: targetUser.id },
-      },
-    });
-    if (repeat) return repeat;
-    const notification = this.notificationRepository.create({
-      user: actor,
-      homefeedItem,
-      type,
-      targetUser,
-      organization: homefeedItem.organization,
-    });
-    return this.notificationRepository.save(notification);
+  async notify(n: New): Promise<void> {
+    if (!n.actorId || !n.targetId || n.actorId === n.targetId) return;
+    const unreadOnly = n.type === 'followed' || n.type === 'space_added';
+    await this.db
+      .query(
+      `INSERT INTO notification (type, "organizationId", "userId", "targetUserId", "homefeedItemId", "layerId", snippet)
+       SELECT $1::varchar, $2::int, $3::int, $4::int, $5::int, $6::int, $7::varchar
+       WHERE EXISTS (SELECT 1 FROM organization_member m WHERE m."organizationId" = $2 AND m."userId" = $4 AND m."isActive")
+         AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM homefeed h WHERE h.id = $5 AND ${cardVisibleTo('h', '$4')}))
+         AND NOT EXISTS (
+           SELECT 1 FROM notification x
+           WHERE x.type = $1 AND x."organizationId" = $2 AND x."userId" = $3 AND x."targetUserId" = $4
+             AND x."homefeedItemId" IS NOT DISTINCT FROM $5::int AND x."layerId" IS NOT DISTINCT FROM $6::int
+             AND ($8::bool IS FALSE OR x."readAt" IS NULL)
+             AND (x.type NOT IN ('commented', 'replied') OR x."readAt" IS NULL))`,
+      [
+        n.type,
+        n.orgId,
+        n.actorId,
+        n.targetId,
+        n.cardId ?? null,
+        n.layerId ?? null,
+        clip(n.snippet),
+        unreadOnly,
+      ],
+    )
+      .catch((e: Error) => this.log.warn(`${n.type} not saved: ${e.message}`));
   }
 
-  /** "X followed you" (no card). Skips a repeat while one is still unread. */
-  async createFollowNotification(
+  // ---------- creation (called by the features) ----------
+
+  async createFollowNotification(orgId: number, actorId: number, targetId: number) {
+    await this.notify({ type: 'followed', orgId, actorId, targetId });
+  }
+
+  private async cardFacts(cardId: number) {
+    const [c] = await this.db.query(
+      `SELECT id, "organizationId" AS "orgId", "createdById" AS author FROM homefeed WHERE id = $1`,
+      [cardId],
+    );
+    return c as { id: number; orgId: number; author: number | null } | undefined;
+  }
+
+  private async onCard(type: NotificationType, actor: ProfileUser, card: Homefeed) {
+    const c = await this.cardFacts(card.id);
+    if (!c?.author) return;
+    await this.notify({ type, orgId: c.orgId, actorId: actor.id, targetId: c.author, cardId: c.id });
+  }
+
+  createLikeNotification(actor: ProfileUser, card: Homefeed) {
+    return this.onCard('liked', actor, card);
+  }
+
+  createRepostNotification(actor: ProfileUser, card: Homefeed) {
+    return this.onCard('reposted', actor, card);
+  }
+
+  /**
+   * A comment (or a reply) was written. Tells the card's author, the author
+   * of the comment being replied to, and anyone @mentioned in the text.
+   */
+  async createCommentNotifications(
+    cardId: number,
+    actorUsername: string,
+    text: string,
+    repliedToUsername?: string | null,
+  ) {
+    const c = await this.cardFacts(cardId);
+    if (!c) return;
+    const [actor] = await this.db.query(`SELECT id FROM profile_user WHERE username = $1`, [actorUsername]);
+    if (!actor) return;
+    const told = new Set<number>([actor.id]);
+    if (repliedToUsername) {
+      const [r] = await this.db.query(`SELECT id FROM profile_user WHERE username = $1`, [repliedToUsername]);
+      if (r && !told.has(r.id)) {
+        told.add(r.id);
+        await this.notify({ type: 'replied', orgId: c.orgId, actorId: actor.id, targetId: r.id, cardId, snippet: text });
+      }
+    }
+    if (c.author && !told.has(c.author)) {
+      told.add(c.author);
+      await this.notify({ type: 'commented', orgId: c.orgId, actorId: actor.id, targetId: c.author, cardId, snippet: text });
+    }
+    await this.mention(c.orgId, actor.id, cardId, text, told);
+  }
+
+  /** @username (or @123 for a card's author) in a new card. */
+  async createMentionNotifications(actor: ProfileUser, item: Homefeed): Promise<void> {
+    const [h] = await this.db.query(
+      `SELECT id, "organizationId" AS "orgId", title, description, text FROM homefeed WHERE id = $1`,
+      [item.id],
+    );
+    if (!h?.orgId) return;
+    const source = [h.title, h.description, h.text].filter(Boolean).join(' ');
+    await this.mention(h.orgId, actor.id, h.id, source, new Set([actor.id]), h.title);
+  }
+
+  private async mention(
     orgId: number,
     actorId: number,
-    targetId: number,
+    cardId: number,
+    text: string,
+    skip: Set<number>,
+    snippet?: string,
   ) {
-    if (actorId === targetId) return;
-    const repeat = await this.notificationRepository.findOne({
-      where: {
-        type: 'followed',
-        organization: { id: orgId },
-        user: { id: actorId },
-        targetUser: { id: targetId },
-        readAt: IsNull(),
-      },
-    });
-    if (repeat) return;
-    await this.notificationRepository.save(
-      this.notificationRepository.create({
-        type: 'followed',
-        organization: { id: orgId } as any,
-        user: { id: actorId } as any,
-        targetUser: { id: targetId } as any,
-      }),
-    );
-  }
-
-  async createLikeNotification(
-    likingUser: ProfileUser,
-    homefeedItem: Homefeed,
-  ) {
-    const targetUser = homefeedItem.createdBy;
-    if (targetUser?.id && targetUser.id !== likingUser.id) {
-      await this.createNotification(
-        likingUser,
-        homefeedItem,
-        'liked',
-        targetUser,
-      );
-    }
-  }
-
-  async createRepostNotification(
-    repostingUser: ProfileUser,
-    homefeedItem: Homefeed,
-  ) {
-    const targetUser = homefeedItem.createdBy;
-    if (targetUser?.id && targetUser.id !== repostingUser.id) {
-      await this.createNotification(
-        repostingUser,
-        homefeedItem,
-        'reposted',
-        targetUser,
-      );
-    }
-  }
-
-  // ---------- reads (scoped) ----------
-  /**
-   * Org notifications for a user (member-only).
-   * Filters by organization and targetUser.
-   */
-  async getOrgUserNotifications(
-    orgId: number,
-    username: string,
-  ): Promise<Notification[]> {
-    const user = await this.getUserByUsername(username);
-    await this.assertOrgMember(orgId, user.id);
-
-    return this.notificationRepository.find({
-      where: {
-        organization: { id: orgId },
-        targetUser: { id: user.id },
-      },
-      relations: ['homefeedItem', 'user', 'targetUser'],
-      order: { createdAt: 'DESC' },
-      take: 100,
-    });
-  }
-
-  /**
-   * Layer notifications for a user (layer guests allowed).
-   * Returns only notifications whose items are in the given layer and visible as LAYER.
-   */
-  async getLayerUserNotifications(
-    layerId: number,
-    username: string,
-  ): Promise<Notification[]> {
-    const user = await this.getUserByUsername(username);
-    await this.assertLayerMember(layerId, user.id);
-
-    return this.notificationRepository
-      .createQueryBuilder('n')
-      .leftJoinAndSelect('n.homefeedItem', 'h')
-      .leftJoinAndSelect('n.user', 'actor')
-      .leftJoinAndSelect('n.targetUser', 'target')
-      .where('n.targetUserId = :userId', { userId: user.id })
-      .andWhere('h.layerId = :layerId', { layerId })
-      .andWhere('h.visibility = :vis', { vis: Visibility.LAYER })
-      .orderBy('n.createdAt', 'DESC')
-      .limit(100)
-      .getMany();
-  }
-
-  // ---------- (optional) broadcast helper ----------
-  /**
-   * Example: notify followers/following (use only if you have an org-scoped follow model).
-   * Commented out until you wire a proper follower repository.
-   */
-  // async createFollowedUserNotifications(mainUser: ProfileUser, homefeedItem: Homefeed, type: string) {
-  //   // Ensure org scope here if you enable this
-  // }
-
-  /**
-   * Create notifications for @username and @123 (card id) mentions
-   * found across title/description/text. Only notifies active org members.
-   */
-  async createMentionNotifications(
-    actor: ProfileUser,
-    item: Homefeed,
-  ): Promise<void> {
-    // Re-read minimal fields to be safe
-    const fresh = await this.homefeedRepository.findOne({
-      where: { id: item.id },
-      relations: ['organization', 'createdBy'],
-    });
-    if (!fresh?.organization?.id) return;
-
-    const orgId = fresh.organization.id;
-
-    const source =
-      [fresh.title, fresh.description, fresh.text].filter(Boolean).join(' ') ??
-      '';
-    const tokens = Array.from(source.matchAll(MENTION_RE)).map((m) => m[1]);
-
+    const tokens = [...new Set(Array.from(text.matchAll(MENTION_RE), (m) => m[1].replace(/\.+$/, '')))];
     if (!tokens.length) return;
-
-    const usernameTokens = Array.from(
-      new Set(tokens.filter((t) => !/^\d+$/.test(t).valueOf())),
+    const names = tokens.filter((t) => !/^\d+$/.test(t));
+    const cardIds = tokens.filter((t) => /^\d+$/.test(t)).map(Number);
+    const rows: { id: number }[] = await this.db.query(
+      `SELECT id FROM profile_user WHERE username = ANY($1)
+       UNION
+       SELECT "createdById" FROM homefeed WHERE id = ANY($2) AND "organizationId" = $3 AND "createdById" IS NOT NULL`,
+      [names, cardIds, orgId],
     );
-    const cardIdTokens = Array.from(
-      new Set(
-        tokens
-          .filter((t) => /^\d+$/.test(t))
-          .map((s) => Number.parseInt(s, 10))
-          .filter((n) => Number.isFinite(n)),
-      ),
-    );
-
-    // Resolve @username → ProfileUser
-    let usersByName: ProfileUser[] = [];
-    if (usernameTokens.length) {
-      usersByName = await this.userRepository.find({
-        where: { username: In(usernameTokens) },
-      });
+    for (const { id } of rows) {
+      if (skip.has(id)) continue;
+      skip.add(id);
+      // notify() drops anyone outside the workspace or who can't see the card.
+      await this.notify({ type: 'mentioned', orgId, actorId, targetId: id, cardId, snippet: snippet ?? text });
     }
+  }
 
-    // Resolve @123 → card author
-    let usersByCard: ProfileUser[] = [];
-    if (cardIdTokens.length) {
-      const cards = await this.homefeedRepository.find({
-        where: { id: In(cardIdTokens), organization: { id: orgId } },
-        relations: ['createdBy', 'organization'],
-      });
-      usersByCard = cards
-        .map((c) => c.createdBy)
-        .filter((u): u is ProfileUser => !!u?.id);
-    }
+  async createSpaceAddedNotification(orgId: number, layerId: number, actorId: number, targetId: number) {
+    await this.notify({ type: 'space_added', orgId, actorId, targetId, layerId });
+  }
 
-    // Dedupe users and ensure they’re active members of this org
-    const candidateIds = Array.from(
-      new Set(
-        [...usersByName, ...usersByCard]
-          .map((u) => u.id)
-          .filter((id) => id && id !== actor.id),
-      ),
+  // ---------- reads ----------
+
+  /**
+   * Newest first, 30 at a time (`before` = the last id you have). Updates
+   * about a card you can no longer see are left out.
+   */
+  async list(orgId: number, username: string, before?: number) {
+    const uid = await this.me(orgId, username);
+    const rows = await this.db.query(
+      `SELECT n.id, n.type, n."createdAt", n."readAt", n.snippet,
+         a.username AS "actorUsername", a.name AS "actorName", a.image AS "actorImage",
+         h.id AS "cardId", h.title AS "cardTitle", h.image AS "cardImage",
+         COALESCE(n."layerId", h."layerId") AS "layerId", l.topic AS "layerTopic",
+         (SELECT min(x.id) FROM homefeed x WHERE x."layerId" = n."layerId") AS "layerCardId"
+       FROM notification n
+       LEFT JOIN profile_user a ON a.id = n."userId"
+       LEFT JOIN homefeed h ON h.id = n."homefeedItemId"
+       LEFT JOIN linked_card_layer l ON l.id = COALESCE(n."layerId", h."layerId")
+       WHERE n."organizationId" = $1 AND n."targetUserId" = $2
+         AND ($3::int IS NULL OR n.id < $3)
+         AND (n."homefeedItemId" IS NULL OR ${cardVisibleTo('h', '$2')})
+         AND (n."layerId" IS NULL OR EXISTS (SELECT 1 FROM layer_member lm WHERE lm."layerId" = n."layerId" AND lm."userId" = $2 AND lm."isActive"))
+       ORDER BY n.id DESC
+       LIMIT 30`,
+      [orgId, uid, before ?? null],
     );
-
-    if (!candidateIds.length) return;
-
-    const activeMembers = await this.orgMemberRepo.find({
-      where: {
-        organization: { id: orgId },
-        user: { id: In(candidateIds) },
-        isActive: true,
-      },
-      relations: ['user'],
-    });
-    const allowedTargets = activeMembers
-      .map((m) => m.user)
-      .filter((u): u is ProfileUser => !!u?.id);
-
-    await Promise.all(
-      allowedTargets.map((u) =>
-        this.createNotification(actor, fresh, 'mentioned', u),
-      ),
-    );
+    return rows.map((r: any) => ({
+      id: r.id,
+      type: r.type,
+      createdAt: r.createdAt,
+      read: !!r.readAt,
+      snippet: r.snippet,
+      actor: r.actorUsername ? { username: r.actorUsername, name: r.actorName, image: r.actorImage } : null,
+      card: r.cardId ? { id: r.cardId, title: r.cardTitle, image: r.cardImage } : null,
+      space: r.layerId ? { id: r.layerId, topic: r.layerTopic, cardId: r.layerCardId ?? r.cardId } : null,
+    }));
   }
 
   async getUnreadCount(orgId: number, username: string): Promise<number> {
-    const viewer = await this.getUserByUsername(username);
-    await this.assertOrgMember(orgId, viewer.id);
-
-    return this.notificationRepository
-      .createQueryBuilder('n')
-      .where('n.organizationId = :orgId', { orgId })
-      .andWhere('n.targetUserId = :uid', { uid: viewer.id }) // <-- targetUserId
-      .andWhere('n.readAt IS NULL')
-      .getCount();
+    const uid = await this.me(orgId, username);
+    const [r] = await this.db.query(
+      `SELECT count(*)::int AS n FROM notification n
+       LEFT JOIN homefeed h ON h.id = n."homefeedItemId"
+       WHERE n."organizationId" = $1 AND n."targetUserId" = $2 AND n."readAt" IS NULL
+         AND (n."homefeedItemId" IS NULL OR ${cardVisibleTo('h', '$2')})`,
+      [orgId, uid],
+    );
+    return r.n;
   }
 
   async markAllRead(orgId: number, username: string): Promise<number> {
-    const viewer = await this.getUserByUsername(username);
-    await this.assertOrgMember(orgId, viewer.id);
-
-    const { affected } = await this.notificationRepository
-      .createQueryBuilder()
-      .update()
-      .set({ readAt: () => 'CURRENT_TIMESTAMP' })
-      .where('organizationId = :orgId', { orgId })
-      .andWhere('targetUserId = :uid', { uid: viewer.id }) // <-- targetUserId
-      .andWhere('readAt IS NULL')
-      .execute();
-
-    return affected ?? 0;
+    const uid = await this.me(orgId, username);
+    const r = await this.db.query(
+      `UPDATE notification SET "readAt" = now()
+       WHERE "organizationId" = $1 AND "targetUserId" = $2 AND "readAt" IS NULL`,
+      [orgId, uid],
+    );
+    return Array.isArray(r) ? (r[1] ?? 0) : 0;
   }
 
-  async markOneRead(
-    orgId: number,
-    username: string,
-    id: number,
-  ): Promise<void> {
-    const user = await this.getUserByUsername(username);
-    await this.assertOrgMember(orgId, user.id);
-    await this.notificationRepository
-      .createQueryBuilder()
-      .update()
-      .set({ readAt: () => 'CURRENT_TIMESTAMP' })
-      .where('id = :id', { id })
-      .andWhere('organizationId = :orgId', { orgId })
-      .andWhere('targetUserId = :uid', { uid: user.id })
-      .andWhere('readAt IS NULL')
-      .execute();
+  async markOneRead(orgId: number, username: string, id: number): Promise<void> {
+    const uid = await this.me(orgId, username);
+    await this.db.query(
+      `UPDATE notification SET "readAt" = now()
+       WHERE id = $1 AND "organizationId" = $2 AND "targetUserId" = $3 AND "readAt" IS NULL`,
+      [id, orgId, uid],
+    );
   }
 }

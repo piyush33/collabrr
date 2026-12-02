@@ -1,5 +1,5 @@
 // src/notification/notification.controller.ts
-import { Controller, Get, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { NotificationService } from './notification.service';
 import { ActsAs } from '../common/auth/access.decorators';
 
@@ -16,8 +16,10 @@ export class NotificationController {
   async getOrgUserNotifications(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
+    @Query('before') before?: string,
   ) {
-    return this.notificationService.getOrgUserNotifications(orgId, username);
+    const b = Number(before);
+    return this.notificationService.list(orgId, username, Number.isInteger(b) && b > 0 ? b : undefined);
   }
 
   @ActsAs('username')

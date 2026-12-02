@@ -20,6 +20,7 @@ const comment_entity_1 = require("./comment.entity");
 const reply_entity_1 = require("./reply.entity");
 const homefeed_entity_1 = require("../homefeed/homefeed.entity");
 const profileuser_entity_1 = require("../profileusers/profileuser.entity");
+const notification_service_1 = require("../notification/notification.service");
 const MAX = 4000;
 const clean = (s) => {
     const t = typeof s === 'string' ? s.trim() : '';
@@ -30,11 +31,12 @@ const clean = (s) => {
     return t;
 };
 let CommentService = class CommentService {
-    constructor(commentRepository, replyRepository, homefeedRepository, profiles) {
+    constructor(commentRepository, replyRepository, homefeedRepository, profiles, notifications) {
         this.commentRepository = commentRepository;
         this.replyRepository = replyRepository;
         this.homefeedRepository = homefeedRepository;
         this.profiles = profiles;
+        this.notifications = notifications;
     }
     async picture(username) {
         const p = await this.profiles.findOne({ where: { username } });
@@ -49,6 +51,9 @@ let CommentService = class CommentService {
             organization: card.organization,
         });
         const saved = await this.commentRepository.save(comment);
+        await this.notifications
+            .createCommentNotifications(card.id, username, saved.comment)
+            .catch(() => undefined);
         return { ...saved, homefeedItem: undefined, replies: [] };
     }
     async cardOfComment(commentId) {
@@ -63,6 +68,7 @@ let CommentService = class CommentService {
     async addReply(commentId, username, text) {
         const comment = await this.commentRepository.findOne({
             where: { id: commentId },
+            relations: ['homefeedItem'],
         });
         if (!comment)
             throw new common_1.NotFoundException('Comment not found');
@@ -73,6 +79,10 @@ let CommentService = class CommentService {
             comment,
         });
         const saved = await this.replyRepository.save(reply);
+        if (comment.homefeedItem)
+            await this.notifications
+                .createCommentNotifications(comment.homefeedItem.id, username, saved.reply, comment.username)
+                .catch(() => undefined);
         return { ...saved, comment: undefined };
     }
     async getComments(cardId) {
@@ -128,6 +138,7 @@ exports.CommentService = CommentService = __decorate([
     __metadata("design:paramtypes", [typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
-        typeorm_2.Repository])
+        typeorm_2.Repository,
+        notification_service_1.NotificationService])
 ], CommentService);
 //# sourceMappingURL=comment.service.js.map

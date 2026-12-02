@@ -2,6 +2,7 @@ import { Entity, Column, PrimaryGeneratedColumn, ManyToOne } from 'typeorm';
 import { ProfileUser } from '../profileusers/profileuser.entity';
 import { Homefeed } from '../homefeed/homefeed.entity';
 import { Organization } from 'src/organization/organization.entity';
+import { LinkedCardLayer } from 'src/homefeed/linked-card-layer.entity';
 
 @Entity()
 export class Notification {
@@ -9,7 +10,8 @@ export class Notification {
   id: number;
 
   @Column()
-  type: string; // "liked" or "reposted"
+  // liked | reposted | commented | replied | mentioned | followed | space_added
+  type: string;
 
   @ManyToOne(() => Organization, { eager: true })
   organization: Organization;
@@ -28,6 +30,14 @@ export class Notification {
     onDelete: 'CASCADE',
   })
   targetUser: ProfileUser; // The main user who receives the notification
+
+  /** The space, for "added you to a space". */
+  @ManyToOne(() => LinkedCardLayer, { nullable: true, onDelete: 'CASCADE' })
+  layer?: LinkedCardLayer | null;
+
+  /** A short preview (the comment text) shown under the title. */
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  snippet?: string | null;
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   createdAt: Date;
