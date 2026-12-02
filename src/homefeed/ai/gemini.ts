@@ -1,6 +1,8 @@
 // src/homefeed/ai/gemini.ts
 // One structured-JSON Gemini call over REST (Node's built-in fetch).
 
+import { afterAiCall, beforeAiCall } from '../../ai-usage/ai-context';
+
 export class AiError extends Error {}
 
 export const geminiConfig = () => ({
@@ -18,6 +20,7 @@ export async function geminiJson<T>(opts: {
   thinkingBudget?: number;
   tag: string;
 }): Promise<T> {
+  await beforeAiCall();
   let res: Response;
   try {
     res = await fetch(
@@ -58,6 +61,7 @@ export async function geminiJson<T>(opts: {
     throw new AiError(`AI service error (${res.status}).`);
   }
   const json: any = await res.json().catch(() => null);
+  afterAiCall(opts.model, opts.tag, json, { ok: true });
   const raw: string | undefined = json?.candidates?.[0]?.content?.parts
     ?.map((p: { text?: string }) => p.text ?? '')
     .join('');
@@ -81,6 +85,7 @@ export async function geminiText(opts: {
   temperature?: number;
   tag: string;
 }): Promise<{ reply: string; sources: { title: string; url: string }[] }> {
+  await beforeAiCall();
   let res: Response;
   try {
     res = await fetch(
@@ -118,6 +123,7 @@ export async function geminiText(opts: {
     throw new AiError(`AI service error (${res.status}).`);
   }
   const json: any = await res.json().catch(() => null);
+  afterAiCall(opts.model, opts.tag, json, { ok: true, search: !!opts.search });
   const cand = json?.candidates?.[0];
   const reply: string = (cand?.content?.parts ?? [])
     .map((p: { text?: string }) => p.text ?? '')
@@ -152,6 +158,7 @@ export async function geminiImage(opts: {
   aspectRatio?: string;
   tag: string;
 }): Promise<{ data: Buffer; mime: string }> {
+  await beforeAiCall();
   let res: Response;
   try {
     res = await fetch(
@@ -190,6 +197,7 @@ export async function geminiImage(opts: {
     throw new AiError(`Image service error (${res.status}).`);
   }
   const json: any = await res.json().catch(() => null);
+  afterAiCall(opts.model, opts.tag, json, { ok: true });
   const part = (json?.candidates?.[0]?.content?.parts ?? []).find(
     (p: any) => p?.inlineData?.data,
   );

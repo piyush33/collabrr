@@ -22,6 +22,7 @@ import {
   toCard,
 } from './think-prompts';
 import { compose } from './compose';
+import { withAi } from '../../ai-usage/ai-context';
 
 // A pending task older than this is treated as lost (e.g. a server restart).
 const STALE_MS = 3 * 60 * 1000;
@@ -89,7 +90,17 @@ export class ThinkService {
       result: null,
       error: null,
     });
-    void this.run(task.id, kind, layerId, body, orgId, username);
+    // Metered as this person's work in this org (ai-usage).
+    withAi(
+      {
+        orgId,
+        username,
+        feature: kind,
+        layerId: layerId ?? null,
+        billable: true,
+      },
+      () => void this.run(task.id, kind, layerId, body, orgId, username),
+    );
     // Opportunistic cleanup of old finished tasks.
     void this.tasks
       .delete({ updatedAt: LessThan(new Date(Date.now() - KEEP_MS)) })

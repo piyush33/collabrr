@@ -27,6 +27,7 @@ const notification_module_1 = require("./notification/notification.module");
 const s3_module_1 = require("./s3/s3.module");
 const organization_module_1 = require("./organization/organization.module");
 const invitation_module_1 = require("./invitation/invitation.module");
+const ai_usage_module_1 = require("./ai-usage/ai-usage.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -68,6 +69,7 @@ exports.AppModule = AppModule = __decorate([
             organization_module_1.OrganizationModule,
             invitation_module_1.InvitationModule,
             leads_module_1.LeadsModule,
+            ai_usage_module_1.AiUsageModule,
         ],
         controllers: [app_controller_1.AppController],
         providers: [app_service_1.AppService],

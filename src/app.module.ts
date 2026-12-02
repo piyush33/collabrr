@@ -32,6 +32,7 @@ import { Notification } from './notification/notification.entity';
 import { S3Module } from './s3/s3.module';
 import { OrganizationModule } from './organization/organization.module';
 import { InvitationModule } from './invitation/invitation.module';
+import { AiUsageModule } from './ai-usage/ai-usage.module';
 
 @Module({
   imports: [
@@ -70,6 +71,7 @@ import { InvitationModule } from './invitation/invitation.module';
     OrganizationModule,
     InvitationModule,
     LeadsModule,
+    AiUsageModule,
   ],
   controllers: [AppController],
   providers: [AppService],

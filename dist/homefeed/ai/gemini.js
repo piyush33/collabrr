@@ -5,6 +5,7 @@ exports.geminiJson = geminiJson;
 exports.geminiText = geminiText;
 exports.geminiImage = geminiImage;
 exports.uploadImage = uploadImage;
+const ai_context_1 = require("../../ai-usage/ai-context");
 class AiError extends Error {
 }
 exports.AiError = AiError;
@@ -14,6 +15,7 @@ const geminiConfig = () => ({
 });
 exports.geminiConfig = geminiConfig;
 async function geminiJson(opts) {
+    await (0, ai_context_1.beforeAiCall)();
     let res;
     try {
         res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`, {
@@ -46,6 +48,7 @@ async function geminiJson(opts) {
         throw new AiError(`AI service error (${res.status}).`);
     }
     const json = await res.json().catch(() => null);
+    (0, ai_context_1.afterAiCall)(opts.model, opts.tag, json, { ok: true });
     const raw = json?.candidates?.[0]?.content?.parts
         ?.map((p) => p.text ?? '')
         .join('');
@@ -59,6 +62,7 @@ async function geminiJson(opts) {
     }
 }
 async function geminiText(opts) {
+    await (0, ai_context_1.beforeAiCall)();
     let res;
     try {
         res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`, {
@@ -88,6 +92,7 @@ async function geminiText(opts) {
         throw new AiError(`AI service error (${res.status}).`);
     }
     const json = await res.json().catch(() => null);
+    (0, ai_context_1.afterAiCall)(opts.model, opts.tag, json, { ok: true, search: !!opts.search });
     const cand = json?.candidates?.[0];
     const reply = (cand?.content?.parts ?? [])
         .map((p) => p.text ?? '')
@@ -113,6 +118,7 @@ const imageConfig = () => ({
 });
 exports.imageConfig = imageConfig;
 async function geminiImage(opts) {
+    await (0, ai_context_1.beforeAiCall)();
     let res;
     try {
         res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`, {
@@ -143,6 +149,7 @@ async function geminiImage(opts) {
         throw new AiError(`Image service error (${res.status}).`);
     }
     const json = await res.json().catch(() => null);
+    (0, ai_context_1.afterAiCall)(opts.model, opts.tag, json, { ok: true });
     const part = (json?.candidates?.[0]?.content?.parts ?? []).find((p) => p?.inlineData?.data);
     if (!part)
         throw new AiError('The image service returned no image.');

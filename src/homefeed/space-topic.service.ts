@@ -22,12 +22,12 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { geminiConfig, geminiJson } from './ai/gemini';
+import { withAi } from '../ai-usage/ai-context';
 
 const num = (v: string | undefined, d: number) =>
   Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d;
 /** How often the sweep runs (SPACE_TOPIC_SWEEP_MINUTES, default 10). */
-const SWEEP_EVERY_MS =
-  num(process.env.SPACE_TOPIC_SWEEP_MINUTES, 10) * 60_000;
+const SWEEP_EVERY_MS = num(process.env.SPACE_TOPIC_SWEEP_MINUTES, 10) * 60_000;
 const FIRST_SWEEP_MS = 30_000;
 /** A generated topic stays at least this long (SPACE_TOPIC_TTL_HOURS, default 24). */
 const TTL_SECONDS = num(process.env.SPACE_TOPIC_TTL_HOURS, 24) * 3600;
@@ -112,8 +112,9 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
       await this.fromSummaries();
       const { apiKey, model } = geminiConfig();
       if (!apiKey) return;
-      const due: { id: number; sig: string }[] = await this.db.query(
-        `SELECT l.id, c.sig FROM linked_card_layer l
+      const due: { id: number; sig: string; org: number | null }[] =
+        await this.db.query(
+          `SELECT l.id, c.sig, l."organizationId" AS org FROM linked_card_layer l
          JOIN (
            SELECT h."layerId" AS id, ${FINGERPRINT} AS sig
            FROM homefeed h WHERE h."layerId" IS NOT NULL AND ${PUBLIC_CARD}
@@ -126,11 +127,21 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
            AND (l."topicClaimAt" IS NULL OR l."topicClaimAt" < now() - make_interval(secs => $2))
          ORDER BY l.topic IS NOT NULL, l."topicAt" ASC NULLS FIRST
          LIMIT $3`,
-        [TTL_SECONDS, CLAIM_SECONDS, PER_SWEEP],
-      );
+          [TTL_SECONDS, CLAIM_SECONDS, PER_SWEEP],
+        );
       for (const s of due) {
         try {
-          await this.refresh(s.id, s.sig, apiKey, model);
+          // Background upkeep: metered to the org, not billed to it.
+          await withAi(
+            {
+              orgId: s.org,
+              username: null,
+              feature: 'space-topic',
+              layerId: s.id,
+              billable: false,
+            },
+            () => this.refresh(s.id, s.sig, apiKey, model),
+          );
         } catch (e) {
           this.log.warn(`space ${s.id}: ${(e as Error).message}`);
         }

@@ -22,6 +22,7 @@ import {
 } from './space-ideas';
 import { clip } from './ai-prompts';
 import type { AiJobView } from './ai.service';
+import { withAi } from '../../ai-usage/ai-context';
 
 // Visible cards read per request (newest first, member spaces first).
 const MAX_FEED = 500;
@@ -162,8 +163,13 @@ export class SpaceIdeasService {
     );
 
     this.running.add(key);
-    void this.run(orgId, scope, prepared, apiKey, model).finally(() =>
-      this.running.delete(key),
+    // Metered as this person's work in this org (ai-usage).
+    withAi(
+      { orgId, username, feature: 'space-ideas', billable: true },
+      () =>
+        void this.run(orgId, scope, prepared, apiKey, model).finally(() =>
+          this.running.delete(key),
+        ),
     );
     return { status: 'pending', signature };
   }
