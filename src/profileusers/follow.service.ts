@@ -139,6 +139,37 @@ export class FollowService implements OnModuleInit {
     };
   }
 
+  /**
+   * Real activity numbers for a profile, counting only cards the viewer can
+   * see: cards posted, and likes and comments those cards received.
+   */
+  async activity(orgId: number, viewer: string, subject: string) {
+    const [r] = await this.db.query(
+      `WITH mine AS (
+         SELECT h.id, h.privacy, h.visibility, h."layerId"
+         FROM homefeed h JOIN profile_user a ON a.id = h."createdById"
+         WHERE h."organizationId" = $1 AND a.username = $2
+       ), seen AS (
+         SELECT m.id FROM mine m
+         WHERE ($2 = $3)
+            OR (m.privacy IS NOT TRUE AND m.visibility = 'org' AND (
+                 m."layerId" IS NULL
+                 OR NOT EXISTS (SELECT 1 FROM linked_card_layer l WHERE l.id = m."layerId" AND l."isLocked")
+                 OR EXISTS (SELECT 1 FROM layer_member lm JOIN profile_user v ON v.id = lm."userId"
+                            WHERE lm."layerId" = m."layerId" AND v.username = $3 AND lm."isActive")))
+       )
+       SELECT (SELECT count(*) FROM seen)::int AS posts,
+              (SELECT count(*) FROM "like" l WHERE l."homefeedItemId" IN (SELECT id FROM seen))::int AS "likesReceived",
+              (SELECT count(*) FROM comment c WHERE c."homefeedItemId" IN (SELECT id FROM seen))::int AS "commentsReceived"`,
+      [orgId, subject, viewer],
+    );
+    return {
+      posts: Number(r?.posts ?? 0),
+      likesReceived: Number(r?.likesReceived ?? 0),
+      commentsReceived: Number(r?.commentsReceived ?? 0),
+    };
+  }
+
   /** People following `subject` (or followed by), active members only. */
   async list(
     orgId: number,

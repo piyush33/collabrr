@@ -24,7 +24,10 @@ let ProfileusersController = class ProfileusersController {
     }
     async findOne(orgId, username, req) {
         const p = await this.usersService.findOne(orgId, username);
-        const rel = await this.follows.relationship(orgId, req.user.username, username);
+        const [rel, activity] = await Promise.all([
+            this.follows.relationship(orgId, req.user.username, username),
+            this.follows.activity(orgId, req.user.username, username),
+        ]);
         return {
             id: p.id,
             username: p.username,
@@ -35,6 +38,7 @@ let ProfileusersController = class ProfileusersController {
             location: p.location ?? null,
             website: p.website ?? null,
             ...rel,
+            ...activity,
         };
     }
     update(orgId, username, body) {

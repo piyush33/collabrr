@@ -49,5 +49,10 @@ export declare class FollowService implements OnModuleInit {
         followsMe: boolean;
         isMe: boolean;
     }>;
+    activity(orgId: number, viewer: string, subject: string): Promise<{
+        posts: number;
+        likesReceived: number;
+        commentsReceived: number;
+    }>;
     list(orgId: number, viewer: string, subject: string, which: 'followers' | 'following'): Promise<PersonRow[]>;
 }

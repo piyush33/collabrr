@@ -6,6 +6,9 @@ export declare class ProfileusersController {
     private readonly follows;
     constructor(usersService: ProfileusersService, follows: FollowService);
     findOne(orgId: number, username: string, req: any): Promise<{
+        posts: number;
+        likesReceived: number;
+        commentsReceived: number;
         username: string;
         followers: number;
         following: number;
