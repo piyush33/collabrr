@@ -43,8 +43,22 @@ export type SearchSpace = {
   lastActivity: Date;
 };
 
+export type SearchPerson = {
+  username: string;
+  name: string | null;
+  tagline: string | null;
+  image: string | null;
+  location: string | null;
+  /** Where the query matched. */
+  matched: ('username' | 'name' | 'profile')[];
+  /** Bio or tagline excerpt with matches in «…», when that's what matched. */
+  snippet: string | null;
+};
+
 export type SearchResult = {
   q: string;
+  /** Members of the workspace, by name, username and profile. */
+  people: SearchPerson[];
   /** The card whose number was typed, when the person can see it. */
   card: SearchCard | null;
   spaces: SearchSpace[];
@@ -119,7 +133,8 @@ export class SearchService implements OnModuleInit {
     await this.ready;
     const q = (rawQ ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_Q);
     const limit = Math.min(Math.max(Number(rawLimit) || 30, 1), 60);
-    if (!q) return { q, card: null, spaces: [], cards: [], total: 0 };
+    if (!q)
+      return { q, people: [], card: null, spaces: [], cards: [], total: 0 };
 
     const pre = prefixQuery(q);
     const tsq = pre
@@ -134,14 +149,16 @@ export class SearchService implements OnModuleInit {
     };
 
     const num = cardNumber(q);
-    const [card, cards, total, spaces] = await Promise.all([
+    const [card, cards, total, spaces, people] = await Promise.all([
       num ? this.byNumber(orgId, username, num) : Promise.resolve(null),
       this.cards(orgId, username, doc, tsq, params, limit),
       this.count(orgId, username, doc, tsq, params),
       this.spaces(orgId, username, tsq, params),
+      num ? Promise.resolve([]) : this.people(orgId, q, pre),
     ]);
     return {
       q,
+      people,
       card,
       spaces,
       cards: cards.filter((c) => c.id !== card?.id),
@@ -294,6 +311,68 @@ export class SearchService implements OnModuleInit {
       matched: ['number'],
       snippet: null,
     };
+  }
+
+  /**
+   * Active members of the workspace whose username or name match (prefix,
+   * contains, or close spelling), or whose tagline, bio or location do.
+   * Card visibility checks already ran for the caller (membership).
+   */
+  private async people(
+    orgId: number,
+    raw: string,
+    pre: string,
+  ): Promise<SearchPerson[]> {
+    const q = raw.replace(/^@/, '').trim();
+    if (!q) return [];
+    const esc = q.replace(/[\\%_]/g, (m) => `\\${m}`);
+    // $3 is the typing prefix ("settle retr" → 'settle & retr:*'), or empty.
+    const tsq = `(websearch_to_tsquery('english', $2) || COALESCE(to_tsquery('english', NULLIF($3, '')), ''::tsquery))`;
+    const about = `to_tsvector('english', COALESCE(u.tagline, '') || ' ' || COALESCE(u.bio, '') || ' ' || COALESCE(u.location, ''))`;
+    const sim = (col: string) =>
+      this.trgm ? `word_similarity($2, COALESCE(${col}, ''))` : '0';
+    const near = (col: string) =>
+      this.trgm ? ` OR $2 <% COALESCE(${col}, '')` : '';
+    const rows: any[] = await this.db.query(
+      `SELECT u.username, u.name, u.tagline, u.image, u.location,
+         (u.username ILIKE $4 OR u.username ILIKE $5 ${near('u.username')}) AS in_username,
+         (u.name ILIKE $5 ${near('u.name')}) AS in_name,
+         (${about} @@ ${tsq}) AS in_profile,
+         ts_headline('english', COALESCE(u.bio, '') || ' ' || COALESCE(u.tagline, ''), ${tsq},
+           'StartSel=«, StopSel=», MaxWords=20, MinWords=8, MaxFragments=1') AS snippet,
+         (CASE WHEN lower(u.username) = lower($2) THEN 3 ELSE 0 END
+          + CASE WHEN u.username ILIKE $4 THEN 1.5 ELSE 0 END
+          + CASE WHEN u.name ILIKE $4 OR u.name ILIKE ('% ' || $4) THEN 1.2 ELSE 0 END
+          + ${sim('u.name')} + ${sim('u.username')}
+          + ts_rank_cd(${about}, ${tsq})) AS score
+       FROM organization_member m
+       JOIN profile_user u ON u.id = m."userId"
+       WHERE m."organizationId" = $1 AND m."isActive"
+         AND (u.username ILIKE $5 OR u.name ILIKE $5 ${near('u.name')} ${near('u.username')} OR ${about} @@ ${tsq})
+       ORDER BY score DESC, u.username
+       LIMIT 8`,
+      [orgId, q, pre, `${esc}%`, `%${esc}%`],
+    );
+    return rows.map((r) => {
+      const matched: SearchPerson['matched'] = [];
+      if (r.in_username) matched.push('username');
+      if (r.in_name) matched.push('name');
+      if (r.in_profile) matched.push('profile');
+      return {
+        username: r.username,
+        name: r.name,
+        tagline: r.tagline,
+        image: r.image,
+        location: r.location,
+        matched,
+        snippet:
+          r.in_profile &&
+          typeof r.snippet === 'string' &&
+          r.snippet.includes('«')
+            ? r.snippet.trim()
+            : null,
+      };
+    });
   }
 
   /** Spaces whose topic or tagline match, among spaces with a card the person can see. */

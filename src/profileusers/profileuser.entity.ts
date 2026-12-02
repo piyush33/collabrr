@@ -1,4 +1,14 @@
-import { Entity, Column, PrimaryGeneratedColumn, OneToMany } from 'typeorm';
+import {
+  Entity,
+  Column,
+  PrimaryGeneratedColumn,
+  OneToMany,
+  Index,
+} from 'typeorm';
+import {
+  IDX_PEOPLE_NAME_TRGM,
+  IDX_PEOPLE_USERNAME_TRGM,
+} from '../homefeed/search.sql';
 import { ProfileFeedItem } from '../profilefeed/profilefeed-item.entity';
 import { Follower, Following } from './follower.entity';
 import { Like } from '../like/like.entity';
@@ -13,6 +23,9 @@ import { OrganizationMember } from 'src/organization/organization-member.entity'
 import { TeamMember } from 'src/organization/team-member.entity';
 import { LayerMember } from 'src/homefeed/layer-member.entity';
 
+// Search indexes made by SearchService at startup; schema sync leaves them be.
+@Index(IDX_PEOPLE_NAME_TRGM, { synchronize: false })
+@Index(IDX_PEOPLE_USERNAME_TRGM, { synchronize: false })
 @Entity()
 export class ProfileUser {
   @PrimaryGeneratedColumn()
