@@ -17,6 +17,7 @@ export declare class ProfileusersService {
     private getOrg;
     private assertMember;
     findOne(orgId: number, username: string): Promise<ProfileUser>;
+    updateProfile(orgId: number, username: string, body: Record<string, unknown>): Promise<ProfileUser>;
     update(orgId: number, username: string, updateUserDto: Partial<ProfileUser>): Promise<ProfileUser>;
     create(userDto: Partial<ProfileUser>): Promise<ProfileUser>;
     create(orgId: number | null, userDto: Partial<ProfileUser>): Promise<ProfileUser>;

@@ -48,6 +48,18 @@ __decorate([
     __metadata("design:type", String)
 ], ProfileUser.prototype, "image", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'text', nullable: true }),
+    __metadata("design:type", String)
+], ProfileUser.prototype, "bio", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 120, nullable: true }),
+    __metadata("design:type", String)
+], ProfileUser.prototype, "location", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 300, nullable: true }),
+    __metadata("design:type", String)
+], ProfileUser.prototype, "website", void 0);
+__decorate([
     (0, typeorm_1.OneToMany)(() => message_entity_1.Message, (message) => message.sender),
     __metadata("design:type", Array)
 ], ProfileUser.prototype, "sentMessages", void 0);

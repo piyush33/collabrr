@@ -9,7 +9,12 @@ import {
   Delete,
   Patch,
   ParseIntPipe,
+  Req,
+  ForbiddenException,
+  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ProfileusersService } from './profileusers.service';
 import { ProfileUser } from './profileuser.entity';
 import { FollowerDto, FollowingDto } from 'src/dto/profileuser.dto';
@@ -36,13 +41,20 @@ export class ProfileusersController {
     return this.usersService.create(orgId, createUserDto);
   }
 
+  /** Edit your own profile (identity from the JWT; only profile fields). */
+  @UseGuards(JwtAuthGuard)
   @Put(':username')
   update(
     @Param('orgId', ParseIntPipe) orgId: number,
     @Param('username') username: string,
-    @Body() updateUserDto: Partial<ProfileUser>,
+    @Body() body: Record<string, unknown>,
+    @Req() req: any,
   ): Promise<ProfileUser> {
-    return this.usersService.update(orgId, username, updateUserDto);
+    const me = req?.user?.username;
+    if (!me) throw new UnauthorizedException();
+    if (me !== username)
+      throw new ForbiddenException('You can only edit your own profile');
+    return this.usersService.updateProfile(orgId, username, body ?? {});
   }
 
   // ----- Followers / Following (scoped to :orgId) -----

@@ -14,6 +14,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ProfileusersController = void 0;
 const common_1 = require("@nestjs/common");
+const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
 const profileusers_service_1 = require("./profileusers.service");
 const profileuser_dto_1 = require("../dto/profileuser.dto");
 let ProfileusersController = class ProfileusersController {
@@ -26,8 +27,13 @@ let ProfileusersController = class ProfileusersController {
     create(orgId, createUserDto) {
         return this.usersService.create(orgId, createUserDto);
     }
-    update(orgId, username, updateUserDto) {
-        return this.usersService.update(orgId, username, updateUserDto);
+    update(orgId, username, body, req) {
+        const me = req?.user?.username;
+        if (!me)
+            throw new common_1.UnauthorizedException();
+        if (me !== username)
+            throw new common_1.ForbiddenException('You can only edit your own profile');
+        return this.usersService.updateProfile(orgId, username, body ?? {});
     }
     async addFollower(orgId, username, followerDto) {
         return this.usersService.addFollower(orgId, username, followerDto);
@@ -69,12 +75,14 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], ProfileusersController.prototype, "create", null);
 __decorate([
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, common_1.Put)(':username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Param)('username')),
     __param(2, (0, common_1.Body)()),
+    __param(3, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, Object]),
+    __metadata("design:paramtypes", [Number, String, Object, Object]),
     __metadata("design:returntype", Promise)
 ], ProfileusersController.prototype, "update", null);
 __decorate([
