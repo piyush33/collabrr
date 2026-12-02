@@ -17,7 +17,7 @@ import { ProfileUser } from 'src/profileusers/profileuser.entity';
     PassportModule,
     TypeOrmModule.forFeature([ProfileUser]),
     JwtModule.register({
-      secret: process.env.JWT_SECRET || 'secretKey', // Use a secure secret in production
+      secret: process.env.JWT_SECRET, // loaded and checked by loadSecrets() in main.ts
       signOptions: { expiresIn: '7d' },
     }),
     ProfileusersModule,

@@ -27,7 +27,7 @@ let JwtStrategy = class JwtStrategy extends (0, passport_1.PassportStrategy)(pas
                 cookieExtractor,
             ]),
             ignoreExpiration: false,
-            secretOrKey: config.get('JWT_SECRET') || 'secretKey',
+            secretOrKey: config.get('JWT_SECRET') ?? process.env.JWT_SECRET,
         });
     }
     async validate(payload) {

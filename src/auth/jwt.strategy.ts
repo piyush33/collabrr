@@ -28,7 +28,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         cookieExtractor, // optional fallback
       ]),
       ignoreExpiration: false,
-      secretOrKey: config.get<string>('JWT_SECRET') || 'secretKey',
+      secretOrKey: config.get<string>('JWT_SECRET') ?? process.env.JWT_SECRET,
     });
   }
 

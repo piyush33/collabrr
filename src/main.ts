@@ -1,8 +1,11 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+import { loadSecrets } from './secrets';
 import { NestExpressApplication } from '@nestjs/platform-express';
 
 async function bootstrap() {
+  // Secrets first: modules read JWT_SECRET when they're imported.
+  await loadSecrets();
+  const { AppModule } = await import('./app.module');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // AI requests carry a space's cards (up to 200); the default 100kb is too small.
   app.useBodyParser('json', { limit: '1mb' });
