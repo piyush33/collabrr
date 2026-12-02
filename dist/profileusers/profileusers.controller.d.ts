@@ -6,7 +6,7 @@ export declare class ProfileusersController {
     constructor(usersService: ProfileusersService);
     findOne(orgId: number, username: string): Promise<ProfileUser>;
     create(orgId: number, createUserDto: Partial<ProfileUser>): Promise<ProfileUser>;
-    update(orgId: number, username: string, updateUserDto: Partial<ProfileUser>): Promise<ProfileUser>;
+    update(orgId: number, username: string, body: Record<string, unknown>, req: any): Promise<ProfileUser>;
     addFollower(orgId: number, username: string, followerDto: FollowerDto): Promise<FollowerDto>;
     addFollowing(orgId: number, username: string, followingDto: FollowingDto): Promise<FollowingDto>;
     getFollowers(orgId: number, username: string): Promise<FollowerDto[]>;

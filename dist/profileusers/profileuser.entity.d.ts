@@ -17,6 +17,9 @@ export declare class ProfileUser {
     tagline: string;
     username: string;
     image: string;
+    bio?: string | null;
+    location?: string | null;
+    website?: string | null;
     sentMessages: Message[];
     teamMemberships: TeamMember[];
     layerMemberships: LayerMember[];

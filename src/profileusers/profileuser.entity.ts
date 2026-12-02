@@ -30,6 +30,17 @@ export class ProfileUser {
   @Column({ nullable: true })
   image: string;
 
+  /** About this person, shown on their profile (up to 500 characters). */
+  @Column({ type: 'text', nullable: true })
+  bio?: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  location?: string | null;
+
+  /** An http(s) link. */
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  website?: string | null;
+
   @OneToMany(() => Message, (message) => message.sender)
   sentMessages: Message[];
 

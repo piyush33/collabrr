@@ -74,6 +74,60 @@ let ProfileusersService = class ProfileusersService {
             relations: ['created', 'reposted', 'liked', 'saved'],
         });
     }
+    async updateProfile(orgId, username, body) {
+        const user = await this.getUser(username);
+        await this.assertMember(orgId, user.id);
+        const text = (k, max) => {
+            if (!(k in body))
+                return undefined;
+            const v = body[k];
+            if (v == null)
+                return null;
+            if (typeof v !== 'string')
+                throw new common_1.BadRequestException(`${k} must be text`);
+            const t = v.trim();
+            if (t.length > max)
+                throw new common_1.BadRequestException(`${k} can be at most ${max} characters`);
+            return t || null;
+        };
+        const name = text('name', 80);
+        if (name !== undefined) {
+            if (!name)
+                throw new common_1.BadRequestException('Your name can’t be empty');
+            user.name = name;
+        }
+        const tagline = text('tagline', 160);
+        if (tagline !== undefined)
+            user.tagline = tagline;
+        const bio = text('bio', 500);
+        if (bio !== undefined)
+            user.bio = bio;
+        const location = text('location', 120);
+        if (location !== undefined)
+            user.location = location;
+        let website = text('website', 300);
+        if (website) {
+            if (!/^https?:\/\//i.test(website))
+                website = `https://${website}`;
+            try {
+                const u = new URL(website);
+                if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.'))
+                    throw new Error();
+            }
+            catch {
+                throw new common_1.BadRequestException('Website must be a web address');
+            }
+        }
+        if (website !== undefined)
+            user.website = website;
+        const image = text('image', 1000);
+        if (image !== undefined) {
+            if (image && !/^https:\/\//i.test(image))
+                throw new common_1.BadRequestException('Picture must be an https link');
+            user.image = image;
+        }
+        return this.usersRepository.save(user);
+    }
     async update(orgId, username, updateUserDto) {
         const user = await this.getUser(username);
         await this.assertMember(orgId, user.id);
