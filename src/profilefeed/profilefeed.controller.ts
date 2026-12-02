@@ -10,6 +10,7 @@ import {
   ParseIntPipe,
   UseGuards,
   Req,
+  Query,
 } from '@nestjs/common';
 import { ProfileFeedService } from './profilefeed.service';
 import { ProfileFeedItemDto } from '../dto/profilefeed-item.dto';
@@ -29,6 +30,8 @@ export class ProfileFeedController {
     @Param('username') subjectUsername: string,
     @Param('feedType') feedType: string,
     @Req() req: any,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
   ): Promise<ProfileFeedItemDto[]> {
     const viewerUsername = req.user.username;
     return this.profileFeedService.findAllByFeedType(
@@ -36,6 +39,7 @@ export class ProfileFeedController {
       subjectUsername,
       feedType,
       viewerUsername,
+      { limit: Number(limit) || undefined, offset: Number(offset) || 0 },
     );
   }
 

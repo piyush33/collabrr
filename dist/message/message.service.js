@@ -21,6 +21,12 @@ let MessageService = class MessageService {
     constructor(db) {
         this.db = db;
     }
+    async onModuleInit() {
+        await this.db
+            .query(`UPDATE conversation SET "user1ReadAt" = COALESCE("lastMessageAt", now()), "user2ReadAt" = COALESCE("lastMessageAt", now())
+         WHERE "user1ReadAt" IS NULL AND "user2ReadAt" IS NULL`)
+            .catch((e) => new common_1.Logger('Messages').warn(`marking old conversations read skipped: ${e.message}`));
+    }
     async member(orgId, username) {
         const [p] = await this.db.query(`SELECT u.id, u.username, u.name, u.image, m.role FROM profile_user u
        JOIN organization_member m ON m."userId" = u.id AND m."organizationId" = $1 AND m."isActive"

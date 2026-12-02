@@ -86,9 +86,9 @@ let SearchService = class SearchService {
         const [card, cards, total, spaces, people] = await Promise.all([
             num ? this.byNumber(orgId, username, num) : Promise.resolve(null),
             this.cards(orgId, username, doc, tsq, params, limit),
-            this.count(orgId, username, doc, tsq, params),
+            this.count(orgId, username, doc, tsq, params, num),
             this.spaces(orgId, username, tsq, params),
-            num ? Promise.resolve([]) : this.people(orgId, q, pre),
+            num ? Promise.resolve([]) : this.people(orgId, username, q, pre),
         ]);
         return {
             q,
@@ -178,8 +178,10 @@ let SearchService = class SearchService {
             };
         });
     }
-    async count(orgId, username, doc, tsq, params) {
+    async count(orgId, username, doc, tsq, params, excludeId) {
         const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
+        if (excludeId)
+            qb.andWhere('h.id <> :excludeId', { excludeId });
         return qb
             .andWhere(this.matchClause(doc, tsq))
             .setParameters(params)
@@ -206,7 +208,7 @@ let SearchService = class SearchService {
             snippet: null,
         };
     }
-    async people(orgId, raw, pre) {
+    async people(orgId, viewer, raw, pre) {
         const q = raw.replace(/^@/, '').trim();
         if (!q)
             return [];
@@ -229,9 +231,15 @@ let SearchService = class SearchService {
        FROM organization_member m
        JOIN profile_user u ON u.id = m."userId"
        WHERE m."organizationId" = $1 AND m."isActive"
+         AND (NOT EXISTS (SELECT 1 FROM organization_member vm JOIN profile_user v ON v.id = vm."userId"
+                          WHERE vm."organizationId" = $1 AND v.username = $6 AND vm.role = 'guest')
+              OR EXISTS (SELECT 1 FROM layer_member a JOIN layer_member b ON b."layerId" = a."layerId"
+                         JOIN profile_user v ON v.id = a."userId"
+                         JOIN linked_card_layer l ON l.id = a."layerId" AND l."organizationId" = $1
+                         WHERE v.username = $6 AND b."userId" = u.id AND a."isActive" AND b."isActive"))
          AND (u.username ILIKE $5 OR u.name ILIKE $5 ${near('u.name')} ${near('u.username')} OR ${about} @@ ${tsq})
        ORDER BY score DESC, u.username
-       LIMIT 8`, [orgId, q, pre, `${esc}%`, `%${esc}%`]);
+       LIMIT 8`, [orgId, q, pre, `${esc}%`, `%${esc}%`, viewer]);
         return rows.map((r) => {
             const matched = [];
             if (r.in_username)

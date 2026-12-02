@@ -47,9 +47,17 @@ export class OrgMembersService {
        FROM organization_member m JOIN profile_user u ON u.id = m."userId"
        WHERE m."organizationId" = $1 AND m."isActive"
          AND ($2 = '' OR u.username ILIKE '%' || $2 || '%' OR u.name ILIKE '%' || $2 || '%')
+         -- a guest sees themselves and the people in their spaces, not the whole workspace
+         AND (NOT EXISTS (SELECT 1 FROM organization_member vm JOIN profile_user v ON v.id = vm."userId"
+                          WHERE vm."organizationId" = $1 AND v.username = $3 AND vm.role = 'guest' AND vm."isActive")
+              OR u.username = $3
+              OR EXISTS (SELECT 1 FROM layer_member a JOIN layer_member b ON b."layerId" = a."layerId"
+                         JOIN profile_user v ON v.id = a."userId"
+                         JOIN linked_card_layer l ON l.id = a."layerId" AND l."organizationId" = $1
+                         WHERE v.username = $3 AND b."userId" = u.id AND a."isActive" AND b."isActive"))
        ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'member' THEN 2 ELSE 3 END, lower(u.name), u.username
        LIMIT 500`,
-      [orgId, q.trim()],
+      [orgId, q.trim(), viewer],
     );
     return rows.map((r: any) => ({ ...r, isMe: r.username === viewer }));
   }

@@ -12,6 +12,7 @@ export type FeedQuery = {
     to?: string;
     content?: string;
     author?: string;
+    sort?: string;
 };
 export type SpaceInfo = {
     layerId: number;

@@ -100,10 +100,32 @@ let FeedService = class FeedService {
             return { items: [], nextCursor: null, total: f.cursor ? null : 0 };
         const total = f.cursor ? null : await qb.clone().getCount();
         const cursor = Number(f.cursor);
-        if (Number.isInteger(cursor) && cursor > 0)
-            qb.andWhere('h.id < :cursor', { cursor });
+        const hasCursor = Number.isInteger(cursor) && cursor > 0;
+        if (f.sort === 'liked' || f.sort === 'discussed') {
+            const score = f.sort === 'liked'
+                ? '(SELECT count(*) FROM "like" lk WHERE lk."homefeedItemId" = h.id)'
+                : `((SELECT count(*) FROM comment cm WHERE cm."homefeedItemId" = h.id)
+              + (SELECT count(*) FROM reply rp JOIN comment cm ON cm.id = rp."commentId" WHERE cm."homefeedItemId" = h.id))`;
+            const offset = hasCursor ? cursor : 0;
+            const rows = await qb
+                .addSelect(score, 'score')
+                .orderBy('score', 'DESC')
+                .addOrderBy('h.id', 'DESC')
+                .offset(offset)
+                .limit(limit + 1)
+                .getMany();
+            const items = rows.slice(0, limit);
+            return {
+                items,
+                nextCursor: rows.length > limit ? offset + limit : null,
+                total,
+            };
+        }
+        const oldest = f.sort === 'oldest';
+        if (hasCursor)
+            qb.andWhere(oldest ? 'h.id > :cursor' : 'h.id < :cursor', { cursor });
         const rows = await qb
-            .orderBy('h.id', 'DESC')
+            .orderBy('h.id', oldest ? 'ASC' : 'DESC')
             .take(limit + 1)
             .getMany();
         const items = rows.slice(0, limit);

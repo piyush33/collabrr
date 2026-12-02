@@ -141,7 +141,7 @@ let ProfileFeedService = class ProfileFeedService {
             throw new common_1.NotFoundException('ProfileFeed item not found');
         return item;
     }
-    async findAllByFeedType(orgId, subjectUsername, feedType, viewerUsername) {
+    async findAllByFeedType(orgId, subjectUsername, feedType, viewerUsername, page) {
         this.assertValidFeedType(feedType);
         if ((feedType === 'liked' || feedType === 'saved') &&
             subjectUsername !== viewerUsername)
@@ -204,8 +204,11 @@ let ProfileFeedService = class ProfileFeedService {
                 ? subjectUsername === viewerUsername
                 : visible.has(card);
         });
-        const spaces = await this.spacesByKey(orgId, shown);
-        return shown.map((i) => ({
+        const offset = Math.max(0, Math.floor(page?.offset ?? 0));
+        const limit = page?.limit ? Math.min(Math.max(1, Math.floor(page.limit)), 100) : undefined;
+        const slice = limit ? shown.slice(offset, offset + limit) : shown;
+        const spaces = await this.spacesByKey(orgId, slice);
+        return slice.map((i) => ({
             ...this.toDto(i),
             space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
         }));

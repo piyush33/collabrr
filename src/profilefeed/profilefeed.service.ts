@@ -171,6 +171,7 @@ export class ProfileFeedService {
     subjectUsername: string,
     feedType: string,
     viewerUsername: string,
+    page?: { limit?: number; offset?: number },
   ): Promise<ProfileFeedItemDto[]> {
     this.assertValidFeedType(feedType);
     // What someone liked or saved is theirs alone.
@@ -273,8 +274,13 @@ export class ProfileFeedService {
         : visible.has(card);
     });
 
-    const spaces = await this.spacesByKey(orgId, shown);
-    return shown.map((i) => ({
+    // A page of what the viewer may see (newest first), when asked for one.
+    const offset = Math.max(0, Math.floor(page?.offset ?? 0));
+    const limit = page?.limit ? Math.min(Math.max(1, Math.floor(page.limit)), 100) : undefined;
+    const slice = limit ? shown.slice(offset, offset + limit) : shown;
+
+    const spaces = await this.spacesByKey(orgId, slice);
+    return slice.map((i) => ({
       ...this.toDto(i),
       space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
     }));

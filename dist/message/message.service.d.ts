@@ -1,7 +1,9 @@
+import { OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-export declare class MessageService {
+export declare class MessageService implements OnModuleInit {
     private readonly db;
     constructor(db: DataSource);
+    onModuleInit(): Promise<void>;
     private member;
     private pair;
     private convo;

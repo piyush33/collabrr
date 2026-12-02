@@ -22,9 +22,9 @@ let ProfileFeedController = class ProfileFeedController {
     constructor(profileFeedService) {
         this.profileFeedService = profileFeedService;
     }
-    async findAllByFeedType(orgId, subjectUsername, feedType, req) {
+    async findAllByFeedType(orgId, subjectUsername, feedType, req, limit, offset) {
         const viewerUsername = req.user.username;
-        return this.profileFeedService.findAllByFeedType(Number(orgId), subjectUsername, feedType, viewerUsername);
+        return this.profileFeedService.findAllByFeedType(Number(orgId), subjectUsername, feedType, viewerUsername, { limit: Number(limit) || undefined, offset: Number(offset) || 0 });
     }
     async create(orgId, username, feedType, createFeedItemDto) {
         return this.profileFeedService.create(orgId, username, createFeedItemDto, feedType);
@@ -40,8 +40,10 @@ __decorate([
     __param(1, (0, common_1.Param)('username')),
     __param(2, (0, common_1.Param)('feedType')),
     __param(3, (0, common_1.Req)()),
+    __param(4, (0, common_1.Query)('limit')),
+    __param(5, (0, common_1.Query)('offset')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, String, Object]),
+    __metadata("design:paramtypes", [Number, String, String, Object, String, String]),
     __metadata("design:returntype", Promise)
 ], ProfileFeedController.prototype, "findAllByFeedType", null);
 __decorate([

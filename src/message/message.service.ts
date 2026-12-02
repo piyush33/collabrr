@@ -9,7 +9,9 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -18,8 +20,22 @@ const MAX = 4000;
 type Person = { id: number; username: string; name: string; image: string | null; role: string };
 
 @Injectable()
-export class MessageService {
+export class MessageService implements OnModuleInit {
   constructor(@InjectDataSource() private readonly db: DataSource) {}
+
+  /**
+   * Conversations from before read tracking start as read (nobody could
+   * open them then), so nobody gets a pile of old unread on day one.
+   * Only touches rows where neither side has a read time yet.
+   */
+  async onModuleInit() {
+    await this.db
+      .query(
+        `UPDATE conversation SET "user1ReadAt" = COALESCE("lastMessageAt", now()), "user2ReadAt" = COALESCE("lastMessageAt", now())
+         WHERE "user1ReadAt" IS NULL AND "user2ReadAt" IS NULL`,
+      )
+      .catch((e: Error) => new Logger('Messages').warn(`marking old conversations read skipped: ${e.message}`));
+  }
 
   private async member(orgId: number, username: string): Promise<Person | undefined> {
     const [p] = await this.db.query(

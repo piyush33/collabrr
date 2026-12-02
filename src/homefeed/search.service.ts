@@ -152,9 +152,10 @@ export class SearchService implements OnModuleInit {
     const [card, cards, total, spaces, people] = await Promise.all([
       num ? this.byNumber(orgId, username, num) : Promise.resolve(null),
       this.cards(orgId, username, doc, tsq, params, limit),
-      this.count(orgId, username, doc, tsq, params),
+      // The numbered card is shown on its own, so it's not one of the "other" matches.
+      this.count(orgId, username, doc, tsq, params, num),
       this.spaces(orgId, username, tsq, params),
-      num ? Promise.resolve([]) : this.people(orgId, q, pre),
+      num ? Promise.resolve([]) : this.people(orgId, username, q, pre),
     ]);
     return {
       q,
@@ -280,8 +281,10 @@ export class SearchService implements OnModuleInit {
     doc: string,
     tsq: string,
     params: Record<string, string>,
+    excludeId?: number | null,
   ) {
     const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
+    if (excludeId) qb.andWhere('h.id <> :excludeId', { excludeId });
     return qb
       .andWhere(this.matchClause(doc, tsq))
       .setParameters(params)
@@ -316,10 +319,11 @@ export class SearchService implements OnModuleInit {
   /**
    * Active members of the workspace whose username or name match (prefix,
    * contains, or close spelling), or whose tagline, bio or location do.
-   * Card visibility checks already ran for the caller (membership).
+   * A guest only finds people they share a space with.
    */
   private async people(
     orgId: number,
+    viewer: string,
     raw: string,
     pre: string,
   ): Promise<SearchPerson[]> {
@@ -348,10 +352,16 @@ export class SearchService implements OnModuleInit {
        FROM organization_member m
        JOIN profile_user u ON u.id = m."userId"
        WHERE m."organizationId" = $1 AND m."isActive"
+         AND (NOT EXISTS (SELECT 1 FROM organization_member vm JOIN profile_user v ON v.id = vm."userId"
+                          WHERE vm."organizationId" = $1 AND v.username = $6 AND vm.role = 'guest')
+              OR EXISTS (SELECT 1 FROM layer_member a JOIN layer_member b ON b."layerId" = a."layerId"
+                         JOIN profile_user v ON v.id = a."userId"
+                         JOIN linked_card_layer l ON l.id = a."layerId" AND l."organizationId" = $1
+                         WHERE v.username = $6 AND b."userId" = u.id AND a."isActive" AND b."isActive"))
          AND (u.username ILIKE $5 OR u.name ILIKE $5 ${near('u.name')} ${near('u.username')} OR ${about} @@ ${tsq})
        ORDER BY score DESC, u.username
        LIMIT 8`,
-      [orgId, q, pre, `${esc}%`, `%${esc}%`],
+      [orgId, q, pre, `${esc}%`, `%${esc}%`, viewer],
     );
     return rows.map((r) => {
       const matched: SearchPerson['matched'] = [];
