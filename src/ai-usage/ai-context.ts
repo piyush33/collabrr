@@ -12,7 +12,7 @@ export type AiCtx = {
   /** e.g. "compose", "summary", "space-topic". */
   feature: string;
   layerId?: number | null;
-  /** Work a person asked for (billable) or background upkeep (not billed). */
+  /** Billed to the org. Everything done for an org is; false only for our own work. */
   billable: boolean;
 };
 
