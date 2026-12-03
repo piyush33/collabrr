@@ -99,7 +99,7 @@ export class ProfileFeedService {
     orgId: number,
     viewerId: number,
     items: ProfileFeedItem[],
-    opts?: { viewerIsGuest?: boolean; authorUsername?: string },
+    opts?: { viewerIsGuest?: boolean },
   ): Promise<ProfileFeedItem[]> {
     const keys = Array.from(
       new Set(
@@ -114,7 +114,6 @@ export class ProfileFeedService {
     if (!layers.length) return opts?.viewerIsGuest ? [] : items;
 
     const layerByKey = new Map(layers.map((l) => [l.key, l]));
-    const lockedIds = layers.filter((l) => !!l.isLocked).map((l) => l.id);
 
     const memberships = await this.layerMemberRepo.find({
       where: {
@@ -141,9 +140,7 @@ export class ProfileFeedService {
       const layer = i.layerKey != null ? layerByKey.get(i.layerKey) : undefined;
       if (!layer) return true;
       if (!layer.isLocked) return true;
-      // locked: member OR (optional author fallback)
-      if (opts?.authorUsername && i.username === opts.authorUsername)
-        return true;
+      // locked: active members only, the author included
       return allowedLayerIds.has(layer.id);
     });
   }
@@ -243,14 +240,9 @@ export class ProfileFeedService {
     }
 
     // Layer lock filtering still applies
-    const filtered = await this.filterByLayerLock(
-      orgId,
-      viewer.id,
-      items,
-      viewerMem.role === OrgRole.GUEST
-        ? { viewerIsGuest: true }
-        : { authorUsername: viewerUsername },
-    );
+    const filtered = await this.filterByLayerLock(orgId, viewer.id, items, {
+      viewerIsGuest: viewerMem.role === OrgRole.GUEST,
+    });
 
     // Only cards the viewer may see (locked spaces, teams, private cards).
     const links: { id: number; card: number | null }[] = filtered.length
@@ -276,7 +268,9 @@ export class ProfileFeedService {
 
     // A page of what the viewer may see (newest first), when asked for one.
     const offset = Math.max(0, Math.floor(page?.offset ?? 0));
-    const limit = page?.limit ? Math.min(Math.max(1, Math.floor(page.limit)), 100) : undefined;
+    const limit = page?.limit
+      ? Math.min(Math.max(1, Math.floor(page.limit)), 100)
+      : undefined;
     const slice = limit ? shown.slice(offset, offset + limit) : shown;
 
     const spaces = await this.spacesByKey(orgId, slice);

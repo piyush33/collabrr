@@ -248,13 +248,14 @@ export class HomefeedService {
     qb.andWhere(
       new Brackets((b) => {
         // ORG-visible: anyone in the org, unless its space is locked, then
-        // only the space's members (and the card's author).
+        // only the space's active members. Locking makes authors members,
+        // so only someone removed from the space loses their own cards.
         b.where(
           new Brackets((o) => {
             o.where('h.visibility = :orgVis', {
               orgVis: Visibility.ORG,
             }).andWhere(
-              `(NOT EXISTS (${layerLockedSub}) OR EXISTS (${layerMemberSub}) OR author.id = :userId)`,
+              `(NOT EXISTS (${layerLockedSub}) OR EXISTS (${layerMemberSub}))`,
             );
           }),
         )
@@ -1022,13 +1023,15 @@ export class HomefeedService {
     });
     if (!layer) throw new NotFoundException('Layer not found');
 
-    if (mem.role === OrgRole.GUEST) {
+    if (mem.role === OrgRole.GUEST || layer.isLocked) {
       const isMember = await this.layerMemberRepo.findOne({
         where: { layer: { id: layerId }, user: { id: me.id }, isActive: true },
       });
       if (!isMember)
         throw new ForbiddenException(
-          'Guests can only access their member layers',
+          mem.role === OrgRole.GUEST
+            ? 'Guests can only access their member layers'
+            : 'This space is locked to its members',
         );
     }
     return { me, mem, layer };
