@@ -9,8 +9,7 @@ const cardVisibleTo = (h, u) => `(
     (${h}.visibility = 'org' AND (
        ${h}."layerId" IS NULL
        OR NOT EXISTS (SELECT 1 FROM linked_card_layer l WHERE l.id = ${h}."layerId" AND l."isLocked")
-       OR EXISTS (SELECT 1 FROM layer_member lm WHERE lm."layerId" = ${h}."layerId" AND lm."userId" = ${u} AND lm."isActive")
-       OR ${h}."createdById" = ${u}))
+       OR EXISTS (SELECT 1 FROM layer_member lm WHERE lm."layerId" = ${h}."layerId" AND lm."userId" = ${u} AND lm."isActive")))
     OR (${h}.visibility = 'private' AND ${h}."createdById" = ${u})
     OR (${h}.visibility = 'team'
         AND EXISTS (SELECT 1 FROM team_member tm WHERE tm."teamId" = ${h}."teamId" AND tm."userId" = ${u} AND tm."isActive")

@@ -96,7 +96,6 @@ let ProfileFeedService = class ProfileFeedService {
         if (!layers.length)
             return opts?.viewerIsGuest ? [] : items;
         const layerByKey = new Map(layers.map((l) => [l.key, l]));
-        const lockedIds = layers.filter((l) => !!l.isLocked).map((l) => l.id);
         const memberships = await this.layerMemberRepo.find({
             where: {
                 layer: { id: (0, typeorm_2.In)(layers.map((l) => l.id)) },
@@ -119,8 +118,6 @@ let ProfileFeedService = class ProfileFeedService {
             if (!layer)
                 return true;
             if (!layer.isLocked)
-                return true;
-            if (opts?.authorUsername && i.username === opts.authorUsername)
                 return true;
             return allowedLayerIds.has(layer.id);
         });
@@ -190,9 +187,9 @@ let ProfileFeedService = class ProfileFeedService {
                 break;
             }
         }
-        const filtered = await this.filterByLayerLock(orgId, viewer.id, items, viewerMem.role === organization_member_entity_2.OrgRole.GUEST
-            ? { viewerIsGuest: true }
-            : { authorUsername: viewerUsername });
+        const filtered = await this.filterByLayerLock(orgId, viewer.id, items, {
+            viewerIsGuest: viewerMem.role === organization_member_entity_2.OrgRole.GUEST,
+        });
         const links = filtered.length
             ? await this.profileFeedRepository.query(`SELECT id, "homefeedItemId" AS card FROM profile_feed_item WHERE id = ANY($1)`, [filtered.map((i) => i.id)])
             : [];
@@ -205,7 +202,9 @@ let ProfileFeedService = class ProfileFeedService {
                 : visible.has(card);
         });
         const offset = Math.max(0, Math.floor(page?.offset ?? 0));
-        const limit = page?.limit ? Math.min(Math.max(1, Math.floor(page.limit)), 100) : undefined;
+        const limit = page?.limit
+            ? Math.min(Math.max(1, Math.floor(page.limit)), 100)
+            : undefined;
         const slice = limit ? shown.slice(offset, offset + limit) : shown;
         const spaces = await this.spacesByKey(orgId, slice);
         return slice.map((i) => ({

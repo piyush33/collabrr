@@ -186,7 +186,7 @@ let HomefeedService = class HomefeedService {
             b.where(new typeorm_2.Brackets((o) => {
                 o.where('h.visibility = :orgVis', {
                     orgVis: homefeed_entity_1.Visibility.ORG,
-                }).andWhere(`(NOT EXISTS (${layerLockedSub}) OR EXISTS (${layerMemberSub}) OR author.id = :userId)`);
+                }).andWhere(`(NOT EXISTS (${layerLockedSub}) OR EXISTS (${layerMemberSub}))`);
             }))
                 .orWhere(new typeorm_2.Brackets((p) => {
                 p.where('h.visibility = :privateVis', {
@@ -733,12 +733,14 @@ let HomefeedService = class HomefeedService {
         });
         if (!layer)
             throw new common_1.NotFoundException('Layer not found');
-        if (mem.role === organization_member_entity_1.OrgRole.GUEST) {
+        if (mem.role === organization_member_entity_1.OrgRole.GUEST || layer.isLocked) {
             const isMember = await this.layerMemberRepo.findOne({
                 where: { layer: { id: layerId }, user: { id: me.id }, isActive: true },
             });
             if (!isMember)
-                throw new common_1.ForbiddenException('Guests can only access their member layers');
+                throw new common_1.ForbiddenException(mem.role === organization_member_entity_1.OrgRole.GUEST
+                    ? 'Guests can only access their member layers'
+                    : 'This space is locked to its members');
         }
         return { me, mem, layer };
     }

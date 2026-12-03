@@ -151,7 +151,11 @@ export class FollowService implements OnModuleInit {
          WHERE h."organizationId" = $1 AND a.username = $2
        ), seen AS (
          SELECT m.id FROM mine m
-         WHERE ($2 = $3)
+         WHERE (($2 = $3) AND (
+                 m."layerId" IS NULL
+                 OR NOT EXISTS (SELECT 1 FROM linked_card_layer l WHERE l.id = m."layerId" AND l."isLocked")
+                 OR EXISTS (SELECT 1 FROM layer_member lm JOIN profile_user v ON v.id = lm."userId"
+                            WHERE lm."layerId" = m."layerId" AND v.username = $3 AND lm."isActive")))
             OR (m.privacy IS NOT TRUE AND m.visibility = 'org' AND (
                  m."layerId" IS NULL
                  OR NOT EXISTS (SELECT 1 FROM linked_card_layer l WHERE l.id = m."layerId" AND l."isLocked")
