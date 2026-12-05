@@ -41,6 +41,10 @@ __decorate([
     (0, typeorm_1.JoinColumn)({ name: 'organizationId' }),
     __metadata("design:type", organization_entity_1.Organization)
 ], Repost.prototype, "organization", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true }),
+    __metadata("design:type", Date)
+], Repost.prototype, "createdAt", void 0);
 exports.Repost = Repost = __decorate([
     (0, typeorm_1.Entity)(),
     (0, typeorm_1.Unique)(['user', 'homefeedItem'])

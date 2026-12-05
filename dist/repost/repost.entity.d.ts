@@ -8,4 +8,5 @@ export declare class Repost {
     feedItem: ProfileFeedItem;
     homefeedItem: Homefeed;
     organization?: Organization;
+    createdAt?: Date | null;
 }

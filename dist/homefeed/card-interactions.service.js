@@ -55,8 +55,8 @@ let CardInteractionsService = class CardInteractionsService {
         const card = await this.cards.assertCanSeeCard(cardId, username);
         const uid = await this.userId(username);
         if (on) {
-            const inserted = await this.db.query(`INSERT INTO ${TABLE[kind]} ("userId", "homefeedItemId", "organizationId")
-         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id`, [uid, cardId, card.organization.id]);
+            const inserted = await this.db.query(`INSERT INTO ${TABLE[kind]} ("userId", "homefeedItemId", "organizationId", "createdAt")
+         VALUES ($1, $2, $3, now()) ON CONFLICT DO NOTHING RETURNING id`, [uid, cardId, card.organization.id]);
             const isNew = (Array.isArray(inserted[0]) ? inserted[0] : inserted)
                 .length > 0;
             if (isNew && kind !== 'save') {

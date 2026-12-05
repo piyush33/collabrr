@@ -207,10 +207,38 @@ let ProfileFeedService = class ProfileFeedService {
             : undefined;
         const slice = limit ? shown.slice(offset, offset + limit) : shown;
         const spaces = await this.spacesByKey(orgId, slice);
-        return slice.map((i) => ({
-            ...this.toDto(i),
-            space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
-        }));
+        const acted = await this.actedAt(feedType, subjectUsername, slice.map((i) => cardOf.get(i.id)).filter((c) => c != null));
+        return slice.map((i) => {
+            const card = cardOf.get(i.id);
+            return {
+                ...this.toDto(i),
+                actedAt: card != null ? (acted.get(card) ?? null) : null,
+                space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
+            };
+        });
+    }
+    async actedAt(feedType, username, cardIds) {
+        const out = new Map();
+        if (!cardIds.length)
+            return out;
+        const table = feedType === 'liked'
+            ? '"like"'
+            : feedType === 'saved'
+                ? 'save'
+                : feedType === 'reposted'
+                    ? 'repost'
+                    : null;
+        const rows = table
+            ? await this.profileFeedRepository.query(`SELECT h.id, COALESCE(x."createdAt", h."createdAt"::timestamptz) AS at
+           FROM homefeed h
+           LEFT JOIN ${table} x ON x."homefeedItemId" = h.id
+             AND x."userId" = (SELECT id FROM profile_user WHERE username = $2)
+           WHERE h.id = ANY($1)`, [cardIds, username])
+            : await this.profileFeedRepository.query(`SELECT h.id, h."createdAt"::timestamptz AS at FROM homefeed h WHERE h.id = ANY($1)`, [cardIds]);
+        for (const r of rows)
+            if (r.at)
+                out.set(Number(r.id), new Date(r.at).toISOString());
+        return out;
     }
     async spacesByKey(orgId, items) {
         const keys = [

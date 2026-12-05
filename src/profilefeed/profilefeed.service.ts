@@ -274,10 +274,56 @@ export class ProfileFeedService {
     const slice = limit ? shown.slice(offset, offset + limit) : shown;
 
     const spaces = await this.spacesByKey(orgId, slice);
-    return slice.map((i) => ({
-      ...this.toDto(i),
-      space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
-    }));
+    const acted = await this.actedAt(
+      feedType as FeedType,
+      subjectUsername,
+      slice.map((i) => cardOf.get(i.id)).filter((c): c is number => c != null),
+    );
+    return slice.map((i) => {
+      const card = cardOf.get(i.id);
+      return {
+        ...this.toDto(i),
+        actedAt: card != null ? (acted.get(card) ?? null) : null,
+        space: i.layerKey != null ? (spaces.get(i.layerKey) ?? null) : null,
+      };
+    });
+  }
+
+  /** When each card landed on this list, so lists can be merged newest first
+   *  (the Opinion tab mixes Created and Reposted). Cards store createdAt
+   *  without a zone, written in the session's time zone, so the cast back to
+   *  timestamptz (same session zone) recovers the real moment. */
+  private async actedAt(
+    feedType: FeedType,
+    username: string,
+    cardIds: number[],
+  ): Promise<Map<number, string>> {
+    const out = new Map<number, string>();
+    if (!cardIds.length) return out;
+    const table =
+      feedType === 'liked'
+        ? '"like"'
+        : feedType === 'saved'
+          ? 'save'
+          : feedType === 'reposted'
+            ? 'repost'
+            : null;
+    const rows: { id: number; at: Date | string | null }[] = table
+      ? await this.profileFeedRepository.query(
+          `SELECT h.id, COALESCE(x."createdAt", h."createdAt"::timestamptz) AS at
+           FROM homefeed h
+           LEFT JOIN ${table} x ON x."homefeedItemId" = h.id
+             AND x."userId" = (SELECT id FROM profile_user WHERE username = $2)
+           WHERE h.id = ANY($1)`,
+          [cardIds, username],
+        )
+      : await this.profileFeedRepository.query(
+          `SELECT h.id, h."createdAt"::timestamptz AS at FROM homefeed h WHERE h.id = ANY($1)`,
+          [cardIds],
+        );
+    for (const r of rows)
+      if (r.at) out.set(Number(r.id), new Date(r.at).toISOString());
+    return out;
   }
 
   /** Each item's space (by layer key) with its topic, for labels. */

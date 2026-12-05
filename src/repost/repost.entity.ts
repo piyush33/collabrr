@@ -1,5 +1,6 @@
 import {
   Entity,
+  Column,
   PrimaryGeneratedColumn,
   ManyToOne,
   Unique,
@@ -30,4 +31,8 @@ export class Repost {
   @ManyToOne(() => Organization, { onDelete: 'CASCADE', nullable: true })
   @JoinColumn({ name: 'organizationId' })
   organization?: Organization;
+
+  /** When the person did it. Null for rows from before this was recorded. */
+  @Column({ type: 'timestamptz', nullable: true })
+  createdAt?: Date | null;
 }

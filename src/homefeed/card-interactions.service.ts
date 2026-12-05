@@ -72,8 +72,8 @@ export class CardInteractionsService implements OnModuleInit {
     const uid = await this.userId(username);
     if (on) {
       const inserted: unknown[] = await this.db.query(
-        `INSERT INTO ${TABLE[kind]} ("userId", "homefeedItemId", "organizationId")
-         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id`,
+        `INSERT INTO ${TABLE[kind]} ("userId", "homefeedItemId", "organizationId", "createdAt")
+         VALUES ($1, $2, $3, now()) ON CONFLICT DO NOTHING RETURNING id`,
         [uid, cardId, card.organization.id],
       );
       const isNew =
