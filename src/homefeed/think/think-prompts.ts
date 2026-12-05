@@ -79,6 +79,7 @@ export async function gemini<T>(
   schema: object,
   temperature = 0.4,
   tag = 'think',
+  extraParts?: object[],
 ): Promise<T> {
   const { apiKey, model } = geminiConfig();
   if (!apiKey) throw new AiError('AI is not configured.');
@@ -90,6 +91,7 @@ export async function gemini<T>(
     temperature,
     thinkingBudget: 0,
     tag,
+    extraParts,
   });
 }
 async function geminiText(

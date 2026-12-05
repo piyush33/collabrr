@@ -12,6 +12,7 @@ export declare function geminiJson<T>(opts: {
     temperature?: number;
     thinkingBudget?: number;
     tag: string;
+    extraParts?: object[];
 }): Promise<T>;
 export declare function geminiText(opts: {
     apiKey: string;

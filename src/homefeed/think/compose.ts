@@ -14,6 +14,11 @@ import {
 import { ROLE_IDS } from '../ai/ai-prompts';
 import { normalizeBlocks, type Block } from '../blocks';
 import {
+  MAX_INLINE_IMAGES,
+  fetchInlineImages,
+  isOurImageUrl,
+} from '../ai/inline-images';
+import {
   PHASE_GUIDE,
   PHASE_IDS,
   VOICE,
@@ -161,6 +166,39 @@ ${
 }`;
 }
 
+/** The doc's pictures (and any the person just attached), as inline image
+ *  parts the model can look at. Attached ones first: they're what the person
+ *  is asking about. */
+async function docPictures(blocks: Block[], lastMessage: string) {
+  const wanted: { label: string; url: string }[] = [];
+  const add = (label: string, url: string) => {
+    if (url && !wanted.some((w) => w.url === url)) wanted.push({ label, url });
+  };
+  for (const m of lastMessage.matchAll(/https:\/\/[^\s<>"]+/g)) {
+    const url = m[0].replace(/[.,;:!?)\]]+$/, '');
+    if (isOurImageUrl(url))
+      add('an image the person attached to their last message', url);
+  }
+  for (const b of blocks)
+    if (b.type === 'image' && b.url)
+      add(
+        `image block [${b.id}]${b.caption ? ` "${clip(b.caption, 120)}"` : ''}`,
+        b.url,
+      );
+  const list = wanted.slice(0, MAX_INLINE_IMAGES);
+  const got = await fetchInlineImages(list.map((w) => w.url));
+  const parts: object[] = [];
+  let count = 0;
+  list.forEach((w, i) => {
+    const img = got[i];
+    if (!img) return;
+    count++;
+    parts.push({ text: `Picture ${count}: ${w.label}` });
+    parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+  });
+  return { parts, count };
+}
+
 /** Fill title, description, phase and role types from the doc. */
 async function autofill(body: ComposeBody, blocks: Block[]) {
   const doc = body.doc ?? {};
@@ -229,6 +267,7 @@ export async function compose(body: ComposeBody): Promise<ComposeResult> {
 
   const messages = (body.messages ?? []).filter((m) => m?.text?.trim());
   if (!messages.length) throw new AiError('Ask for something first.');
+  const pictures = await docPictures(current, messages.at(-1)?.text ?? '');
 
   const prompt = `You are the writing partner inside a team's discussion app. A person is writing a card (often a hybrid document: text, images, charts and interactive blocks in one flow) and asks you to work on it with them.
 ${VOICE}
@@ -238,7 +277,11 @@ The card so far:
 ${docFieldsLine(doc)}
 Body blocks, in order, each with its id in [brackets]:
 ${docLines(current)}
-
+${
+  pictures.parts.length
+    ? `\nYou can see ${pictures.count} picture${pictures.count > 1 ? 's' : ''}: ${pictures.count > 1 ? 'they follow' : 'it follows'} this prompt, each labelled with its block id or as attached by the person. Look at them whenever the person asks about an image, or when you describe, caption, read text from, or write about one. Describe only what you can actually see.\n`
+    : ''
+}
 The conversation (the last message is what to do now):
 ${transcript(messages)}
 
@@ -281,6 +324,7 @@ Work in this order:
     },
     0.4,
     'compose',
+    pictures.parts,
   );
 
   let reply = String(res?.reply ?? '').trim();

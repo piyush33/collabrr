@@ -12,7 +12,7 @@ export type CardIn = {
 };
 export declare const clip: (s: unknown, n?: number) => string;
 export declare const cardLines: (cards: CardIn[]) => string;
-export declare function gemini<T>(prompt: string, schema: object, temperature?: number, tag?: string): Promise<T>;
+export declare function gemini<T>(prompt: string, schema: object, temperature?: number, tag?: string, extraParts?: object[]): Promise<T>;
 export declare const VOICE = "Write like a sharp colleague on a distributed product team: plain, specific, no hype, no filler.\nReference cards as @<id> only when you mean that exact card. Never invent facts, numbers or card ids that are not in the cards.";
 export type Msg = {
     role: 'user' | 'ai';
