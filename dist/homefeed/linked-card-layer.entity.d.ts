@@ -17,6 +17,7 @@ export declare class LinkedCardLayer {
     topicClaimAt?: Date | null;
     cards: Homefeed[];
     isLocked: boolean;
+    category?: string | null;
     members: LayerMember[];
     createdAt: Date;
 }

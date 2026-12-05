@@ -12,6 +12,7 @@ import { Organization } from 'src/organization/organization.entity';
 import { CreateHomefeedDto } from './dto/create-homefeed.dto';
 import { OrganizationMember } from 'src/organization/organization-member.entity';
 import { NotificationService } from 'src/notification/notification.service';
+import { CategoriesService } from './categories/categories.service';
 export declare class HomefeedService {
     private readonly homefeedRepository;
     private readonly userInteractionRepository;
@@ -24,7 +25,8 @@ export declare class HomefeedService {
     private readonly layerMemberRepo;
     private readonly orgRepo;
     private readonly notifications;
-    constructor(homefeedRepository: Repository<Homefeed>, userInteractionRepository: Repository<UserInteraction>, profileUserRepository: Repository<ProfileUser>, orgMemberRepo: Repository<OrganizationMember>, teamMemberRepo: Repository<TeamMember>, teamCardAccessRepo: Repository<TeamCardAccess>, teamRepo: Repository<Team>, layerRepo: Repository<LinkedCardLayer>, layerMemberRepo: Repository<LayerMember>, orgRepo: Repository<Organization>, notifications: NotificationService);
+    private readonly categories;
+    constructor(homefeedRepository: Repository<Homefeed>, userInteractionRepository: Repository<UserInteraction>, profileUserRepository: Repository<ProfileUser>, orgMemberRepo: Repository<OrganizationMember>, teamMemberRepo: Repository<TeamMember>, teamCardAccessRepo: Repository<TeamCardAccess>, teamRepo: Repository<Team>, layerRepo: Repository<LinkedCardLayer>, layerMemberRepo: Repository<LayerMember>, orgRepo: Repository<Organization>, notifications: NotificationService, categories: CategoriesService);
     private getOrgMembership;
     private restrictGuestToMyLayers;
     private loadUser;

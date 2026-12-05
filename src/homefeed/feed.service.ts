@@ -288,6 +288,35 @@ export class FeedService {
     };
   }
 
+  /** Cards and spaces per category, over what the user can see. */
+  async categoryStats(orgId: number, username: string) {
+    const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
+    const rows: {
+      category: string | null;
+      n: string;
+      layers: number[] | null;
+    }[] = await qb
+      .select('h.category', 'category')
+      .addSelect('COUNT(*)', 'n')
+      .addSelect('array_agg(DISTINCT h."layerId")', 'layers')
+      .groupBy('h.category')
+      .getRawMany();
+    const acc = new Map<string, { cards: number; spaces: Set<number> }>();
+    for (const r of rows) {
+      const id = normalizeCategory(r.category);
+      const cur = acc.get(id) ?? { cards: 0, spaces: new Set<number>() };
+      cur.cards += Number(r.n) || 0;
+      for (const l of r.layers ?? []) if (l != null) cur.spaces.add(Number(l));
+      acc.set(id, cur);
+    }
+    return new Map(
+      [...acc].map(([id, v]) => [
+        id,
+        { cards: v.cards, spaces: v.spaces.size },
+      ]),
+    );
+  }
+
   /** Card counts per normalised category, over what the user can see. */
   async categories(orgId: number, username: string) {
     const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);

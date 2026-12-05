@@ -75,6 +75,10 @@ export class LinkedCardLayer {
   @Column({ default: false })
   isLocked: boolean;
 
+  /** The workspace category (OrgCategory slug) the space and its cards sit in. */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  category?: string | null;
+
   @OneToMany(() => LayerMember, (m) => m.layer)
   members: LayerMember[];
 

@@ -40,6 +40,10 @@ export declare class FeedService {
     spaces(orgId: number, username: string, f: FeedQuery): Promise<{
         spaces: SpaceInfo[];
     }>;
+    categoryStats(orgId: number, username: string): Promise<Map<string, {
+        cards: number;
+        spaces: number;
+    }>>;
     categories(orgId: number, username: string): Promise<{
         total: number;
         categories: {

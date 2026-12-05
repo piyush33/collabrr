@@ -53,6 +53,11 @@ __decorate([
 ], CreateHomefeedDto.prototype, "category", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateHomefeedDto.prototype, "categoryName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsEnum)(homefeed_entity_1.Visibility),
     __metadata("design:type", String)
 ], CreateHomefeedDto.prototype, "visibility", void 0);

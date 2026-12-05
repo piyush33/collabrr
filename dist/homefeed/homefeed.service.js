@@ -31,8 +31,9 @@ const layer_member_entity_1 = require("./layer-member.entity");
 const organization_entity_1 = require("../organization/organization.entity");
 const organization_member_entity_1 = require("../organization/organization-member.entity");
 const notification_service_1 = require("../notification/notification.service");
+const categories_service_1 = require("./categories/categories.service");
 let HomefeedService = class HomefeedService {
-    constructor(homefeedRepository, userInteractionRepository, profileUserRepository, orgMemberRepo, teamMemberRepo, teamCardAccessRepo, teamRepo, layerRepo, layerMemberRepo, orgRepo, notifications) {
+    constructor(homefeedRepository, userInteractionRepository, profileUserRepository, orgMemberRepo, teamMemberRepo, teamCardAccessRepo, teamRepo, layerRepo, layerMemberRepo, orgRepo, notifications, categories) {
         this.homefeedRepository = homefeedRepository;
         this.userInteractionRepository = userInteractionRepository;
         this.profileUserRepository = profileUserRepository;
@@ -44,6 +45,7 @@ let HomefeedService = class HomefeedService {
         this.layerMemberRepo = layerMemberRepo;
         this.orgRepo = orgRepo;
         this.notifications = notifications;
+        this.categories = categories;
     }
     async getOrgMembership(orgId, userId) {
         const m = await this.orgMemberRepo.findOne({
@@ -320,12 +322,19 @@ let HomefeedService = class HomefeedService {
             }
         }
         if (layer) {
-            const lm = await this.layerMemberRepo.findOne({ where: { layer: { id: layer.id }, user: { id: me.id } } });
+            const lm = await this.layerMemberRepo.findOne({
+                where: { layer: { id: layer.id }, user: { id: me.id } },
+            });
             if (!lm)
-                await this.layerMemberRepo.save({ layer: { id: layer.id }, user: { id: me.id }, isActive: true });
+                await this.layerMemberRepo.save({
+                    layer: { id: layer.id },
+                    user: { id: me.id },
+                    isActive: true,
+                });
             if (layer.isLocked)
                 dto.visibility = homefeed_entity_1.Visibility.LAYER;
         }
+        const category = await this.categories.forNewCard(orgId, username, { category: dto.category, categoryName: dto.categoryName }, layer ?? null);
         const blocks = (0, blocks_1.normalizeBlocks)(dto.blocks);
         const entity = this.homefeedRepository.create({
             title: dto.title,
@@ -335,7 +344,7 @@ let HomefeedService = class HomefeedService {
             text: dto.text || (blocks ? (0, blocks_1.blocksText)(blocks) : dto.text),
             blocks,
             weblink: dto.weblink,
-            category: dto.category,
+            category: category ?? undefined,
             privacy: !!dto.privacy,
             lock: !!dto.lock,
             username: username,
@@ -786,6 +795,7 @@ exports.HomefeedService = HomefeedService = __decorate([
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
-        notification_service_1.NotificationService])
+        notification_service_1.NotificationService,
+        categories_service_1.CategoriesService])
 ], HomefeedService);
 //# sourceMappingURL=homefeed.service.js.map

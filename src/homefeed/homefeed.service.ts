@@ -33,6 +33,7 @@ import {
   OrganizationMember,
 } from 'src/organization/organization-member.entity';
 import { NotificationService } from 'src/notification/notification.service';
+import { CategoriesService } from './categories/categories.service';
 
 @Injectable()
 export class HomefeedService {
@@ -62,6 +63,7 @@ export class HomefeedService {
     @InjectRepository(Organization)
     private readonly orgRepo: Repository<Organization>,
     private readonly notifications: NotificationService,
+    private readonly categories: CategoriesService,
   ) {}
 
   // ---------- helpers ----------
@@ -472,10 +474,26 @@ export class HomefeedService {
     // people and keep access if it's locked later); a locked space keeps its
     // cards inside.
     if (layer) {
-      const lm = await this.layerMemberRepo.findOne({ where: { layer: { id: layer.id }, user: { id: me.id } } });
-      if (!lm) await this.layerMemberRepo.save({ layer: { id: layer.id } as any, user: { id: me.id } as any, isActive: true });
+      const lm = await this.layerMemberRepo.findOne({
+        where: { layer: { id: layer.id }, user: { id: me.id } },
+      });
+      if (!lm)
+        await this.layerMemberRepo.save({
+          layer: { id: layer.id } as any,
+          user: { id: me.id } as any,
+          isActive: true,
+        });
       if (layer.isLocked) dto.visibility = Visibility.LAYER;
     }
+
+    // The space's category if it has one; else the one sent (the space
+    // takes it). Checked against the workspace's categories.
+    const category = await this.categories.forNewCard(
+      orgId,
+      username,
+      { category: dto.category, categoryName: dto.categoryName },
+      layer ?? null,
+    );
 
     // --- create post ---
     const blocks = normalizeBlocks((dto as any).blocks);
@@ -487,7 +505,7 @@ export class HomefeedService {
       text: dto.text || (blocks ? blocksText(blocks) : dto.text),
       blocks,
       weblink: dto.weblink,
-      category: dto.category,
+      category: category ?? undefined,
       // Private: only the author sees it (was silently dropped before).
       privacy: !!dto.privacy,
       lock: !!dto.lock,

@@ -45,6 +45,9 @@ const card_interactions_service_1 = require("./card-interactions.service");
 const card_interactions_controller_1 = require("./card-interactions.controller");
 const space_members_service_1 = require("./space-members.service");
 const space_members_controller_1 = require("./space-members.controller");
+const org_category_entity_1 = require("./categories/org-category.entity");
+const categories_service_1 = require("./categories/categories.service");
+const categories_controller_1 = require("./categories/categories.controller");
 let HomefeedModule = class HomefeedModule {
 };
 exports.HomefeedModule = HomefeedModule;
@@ -69,6 +72,7 @@ exports.HomefeedModule = HomefeedModule = __decorate([
                 think_entities_1.ConvergeReading,
                 think_entities_1.ConvergeVote,
                 think_entities_1.ConvergeTimer,
+                org_category_entity_1.OrgCategory,
             ]),
             notification_module_1.NotificationModule,
         ],
@@ -83,6 +87,7 @@ exports.HomefeedModule = HomefeedModule = __decorate([
             search_controller_1.SearchController,
             card_interactions_controller_1.CardInteractionsController,
             space_members_controller_1.SpaceMembersController,
+            categories_controller_1.CategoriesController,
         ],
         providers: [
             homefeed_service_1.HomefeedService,
@@ -96,8 +101,9 @@ exports.HomefeedModule = HomefeedModule = __decorate([
             think_service_1.ThinkService,
             converge_service_1.ConvergeService,
             space_topic_service_1.SpaceTopicService,
+            categories_service_1.CategoriesService,
         ],
-        exports: [homefeed_service_1.HomefeedService, card_interactions_service_1.CardInteractionsService],
+        exports: [homefeed_service_1.HomefeedService, card_interactions_service_1.CardInteractionsService, categories_service_1.CategoriesService],
     })
 ], HomefeedModule);
 //# sourceMappingURL=homefeed.module.js.map

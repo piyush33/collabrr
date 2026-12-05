@@ -43,6 +43,9 @@ import { CardInteractionsService } from './card-interactions.service';
 import { CardInteractionsController } from './card-interactions.controller';
 import { SpaceMembersService } from './space-members.service';
 import { SpaceMembersController } from './space-members.controller';
+import { OrgCategory } from './categories/org-category.entity';
+import { CategoriesService } from './categories/categories.service';
+import { CategoriesController } from './categories/categories.controller';
 
 @Module({
   imports: [
@@ -64,6 +67,7 @@ import { SpaceMembersController } from './space-members.controller';
       ConvergeReading,
       ConvergeVote,
       ConvergeTimer,
+      OrgCategory,
     ]),
     NotificationModule,
     // If you have an OrganizationModule that exports TypeOrmModule.forFeature([...]),
@@ -81,6 +85,7 @@ import { SpaceMembersController } from './space-members.controller';
     SearchController,
     CardInteractionsController,
     SpaceMembersController,
+    CategoriesController,
   ],
   providers: [
     HomefeedService,
@@ -94,7 +99,8 @@ import { SpaceMembersController } from './space-members.controller';
     ThinkService,
     ConvergeService,
     SpaceTopicService,
+    CategoriesService,
   ],
-  exports: [HomefeedService, CardInteractionsService],
+  exports: [HomefeedService, CardInteractionsService, CategoriesService],
 })
 export class HomefeedModule {}
