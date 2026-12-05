@@ -43,6 +43,10 @@ __decorate([
     (0, typeorm_1.JoinColumn)({ name: 'organizationId' }),
     __metadata("design:type", organization_entity_1.Organization)
 ], Like.prototype, "organization", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true }),
+    __metadata("design:type", Date)
+], Like.prototype, "createdAt", void 0);
 exports.Like = Like = __decorate([
     (0, typeorm_1.Entity)(),
     (0, typeorm_1.Unique)(['user', 'homefeedItem'])

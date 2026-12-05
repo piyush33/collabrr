@@ -41,6 +41,10 @@ __decorate([
     (0, typeorm_1.JoinColumn)({ name: 'organizationId' }),
     __metadata("design:type", organization_entity_1.Organization)
 ], Save.prototype, "organization", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'timestamptz', nullable: true }),
+    __metadata("design:type", Date)
+], Save.prototype, "createdAt", void 0);
 exports.Save = Save = __decorate([
     (0, typeorm_1.Entity)(),
     (0, typeorm_1.Unique)(['user', 'homefeedItem'])

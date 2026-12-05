@@ -33,6 +33,7 @@ export declare class ProfileFeedService {
         limit?: number;
         offset?: number;
     }): Promise<ProfileFeedItemDto[]>;
+    private actedAt;
     private spacesByKey;
     create(orgId: number, username: string, dto: CreateProfileFeedItemDto, feedType: string): Promise<ProfileFeedItemDto>;
     update(orgId: number, id: number, patch: Partial<ProfileFeedItemDto>): Promise<ProfileFeedItemDto>;
