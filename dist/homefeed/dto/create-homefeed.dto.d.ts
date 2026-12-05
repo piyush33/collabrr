@@ -8,6 +8,7 @@ export declare class CreateHomefeedDto {
     text?: string;
     weblink?: string;
     category?: string;
+    categoryName?: string;
     visibility?: Visibility;
     layerId?: number;
     layerKey?: number;

@@ -18,6 +18,8 @@ export class CreateHomefeedDto {
   @IsOptional() @IsString() text?: string;
   @IsOptional() @IsString() weblink?: string;
   @IsOptional() @IsString() category?: string;
+  /** The display name, when `category` is a new one typed by the person. */
+  @IsOptional() @IsString() categoryName?: string;
 
   @IsOptional() @IsEnum(Visibility) visibility?: Visibility;
 

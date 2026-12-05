@@ -81,6 +81,10 @@ __decorate([
     __metadata("design:type", Boolean)
 ], LinkedCardLayer.prototype, "isLocked", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 64, nullable: true }),
+    __metadata("design:type", String)
+], LinkedCardLayer.prototype, "category", void 0);
+__decorate([
     (0, typeorm_1.OneToMany)(() => layer_member_entity_1.LayerMember, (m) => m.layer),
     __metadata("design:type", Array)
 ], LinkedCardLayer.prototype, "members", void 0);

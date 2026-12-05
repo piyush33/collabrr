@@ -198,6 +198,29 @@ let FeedService = class FeedService {
             }),
         };
     }
+    async categoryStats(orgId, username) {
+        const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
+        const rows = await qb
+            .select('h.category', 'category')
+            .addSelect('COUNT(*)', 'n')
+            .addSelect('array_agg(DISTINCT h."layerId")', 'layers')
+            .groupBy('h.category')
+            .getRawMany();
+        const acc = new Map();
+        for (const r of rows) {
+            const id = (0, category_1.normalizeCategory)(r.category);
+            const cur = acc.get(id) ?? { cards: 0, spaces: new Set() };
+            cur.cards += Number(r.n) || 0;
+            for (const l of r.layers ?? [])
+                if (l != null)
+                    cur.spaces.add(Number(l));
+            acc.set(id, cur);
+        }
+        return new Map([...acc].map(([id, v]) => [
+            id,
+            { cards: v.cards, spaces: v.spaces.size },
+        ]));
+    }
     async categories(orgId, username) {
         const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
         const rows = await qb
