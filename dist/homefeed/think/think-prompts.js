@@ -18,8 +18,8 @@ const PHASE_IDS = [
     'seed-initial-discuss',
     'discovery-brainstorm',
     'hypothesis-options',
-    'specs-solutioning',
     'decision',
+    'specs-solutioning',
     'artifact',
     'task-execution',
     'retro-learning',
@@ -29,13 +29,13 @@ exports.PHASE_GUIDE = `"phase" places the card in the team's workflow by what th
 - seed-initial-discuss: a new question, raw idea or problem framing
 - discovery-brainstorm: research, evidence, user insight, exploring possibilities
 - hypothesis-options: a claim, counter-claim, option or proposal to test
-- specs-solutioning: how to build it, requirements, design or technical detail
 - decision: only when it settles a choice between options, with the reasoning
+- specs-solutioning: how to build what was decided: requirements, design or technical detail
 - task-execution: a concrete task, blocker or status of work in progress
 - artifact: a document made from the space (a brief, report, decision record or write-up of what was decided or built), often with charts or images
 - retro-learning: what went well or badly, lessons after the fact
 - backlog: parked for later
-Most new thinking belongs in seed, discovery, hypothesis or specs; use decision rarely.`;
+The flow is hypothesis, then decision, then specs: specs work out a choice that has been made. Most new thinking belongs in seed, discovery or hypothesis; use decision only to settle a choice, and specs once the direction is set.`;
 const MAX_CARDS = 200;
 const MAX_FIELD = 500;
 const clip = (s, n = MAX_FIELD) => {
@@ -373,7 +373,7 @@ Write two things:
    Convergence doesn't always mean the Decision phase. Choose "phase" by what the team converged on:
    - decision: ONLY when it commits the team to a course of action (we will / we won't do X).
    - discovery-brainstorm or hypothesis-options: agreement on a fact, risk, constraint, assumption or which options are still on the table.
-   - specs-solutioning: agreement on how to build or solve it.
+   - specs-solutioning: agreement on how to build or solve something already decided.
    - task-execution: agreement on who does what next.
    Often that is the point's own phase or the next one.
 2. "agenda": in case the team is still split, a focused 15-minute call on this point only. "goal" in one sentence, 3 "items" (each a short line), and "prereadCardIds" (at most 5).`;
