@@ -25,7 +25,12 @@ async function geminiJson(opts) {
                 'x-goog-api-key': opts.apiKey,
             },
             body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
+                contents: [
+                    {
+                        role: 'user',
+                        parts: [{ text: opts.prompt }, ...(opts.extraParts ?? [])],
+                    },
+                ],
                 generationConfig: {
                     temperature: opts.temperature ?? 0.4,
                     responseMimeType: 'application/json',

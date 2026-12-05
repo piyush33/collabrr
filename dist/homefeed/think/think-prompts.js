@@ -56,7 +56,7 @@ const cardLines = (cards) => cards
 })
     .join('\n');
 exports.cardLines = cardLines;
-async function gemini(prompt, schema, temperature = 0.4, tag = 'think') {
+async function gemini(prompt, schema, temperature = 0.4, tag = 'think', extraParts) {
     const { apiKey, model } = (0, gemini_1.geminiConfig)();
     if (!apiKey)
         throw new gemini_1.AiError('AI is not configured.');
@@ -68,6 +68,7 @@ async function gemini(prompt, schema, temperature = 0.4, tag = 'think') {
         temperature,
         thinkingBudget: 0,
         tag,
+        extraParts,
     });
 }
 async function geminiText(prompt, opts = {}) {

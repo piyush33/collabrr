@@ -4,6 +4,7 @@ exports.compose = compose;
 const gemini_1 = require("../ai/gemini");
 const ai_prompts_1 = require("../ai/ai-prompts");
 const blocks_1 = require("../blocks");
+const inline_images_1 = require("../ai/inline-images");
 const think_prompts_1 = require("./think-prompts");
 const MAX_IMAGES_PER_TURN = 2;
 const ASPECTS = ['16:9', '4:3', '1:1', '3:4'];
@@ -94,6 +95,34 @@ ${images.length
             .join('\n')}\n`
         : ''}`;
 }
+async function docPictures(blocks, lastMessage) {
+    const wanted = [];
+    const add = (label, url) => {
+        if (url && !wanted.some((w) => w.url === url))
+            wanted.push({ label, url });
+    };
+    for (const m of lastMessage.matchAll(/https:\/\/[^\s<>"]+/g)) {
+        const url = m[0].replace(/[.,;:!?)\]]+$/, '');
+        if ((0, inline_images_1.isOurImageUrl)(url))
+            add('an image the person attached to their last message', url);
+    }
+    for (const b of blocks)
+        if (b.type === 'image' && b.url)
+            add(`image block [${b.id}]${b.caption ? ` "${(0, think_prompts_1.clip)(b.caption, 120)}"` : ''}`, b.url);
+    const list = wanted.slice(0, inline_images_1.MAX_INLINE_IMAGES);
+    const got = await (0, inline_images_1.fetchInlineImages)(list.map((w) => w.url));
+    const parts = [];
+    let count = 0;
+    list.forEach((w, i) => {
+        const img = got[i];
+        if (!img)
+            return;
+        count++;
+        parts.push({ text: `Picture ${count}: ${w.label}` });
+        parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+    });
+    return { parts, count };
+}
 async function autofill(body, blocks) {
     const doc = body.doc ?? {};
     const prompt = `A person is writing a card in a team's discussion space. Fill in its details from what the body says.
@@ -152,6 +181,7 @@ async function compose(body) {
     const messages = (body.messages ?? []).filter((m) => m?.text?.trim());
     if (!messages.length)
         throw new gemini_1.AiError('Ask for something first.');
+    const pictures = await docPictures(current, messages.at(-1)?.text ?? '');
     const prompt = `You are the writing partner inside a team's discussion app. A person is writing a card (often a hybrid document: text, images, charts and interactive blocks in one flow) and asks you to work on it with them.
 ${think_prompts_1.VOICE}
 
@@ -160,7 +190,9 @@ The card so far:
 ${docFieldsLine(doc)}
 Body blocks, in order, each with its id in [brackets]:
 ${docLines(current)}
-
+${pictures.parts.length
+        ? `\nYou can see ${pictures.count} picture${pictures.count > 1 ? 's' : ''}: ${pictures.count > 1 ? 'they follow' : 'it follows'} this prompt, each labelled with its block id or as attached by the person. Look at them whenever the person asks about an image, or when you describe, caption, read text from, or write about one. Describe only what you can actually see.\n`
+        : ''}
 The conversation (the last message is what to do now):
 ${(0, think_prompts_1.transcript)(messages)}
 
@@ -197,7 +229,7 @@ Work in this order:
             'fieldsAsked',
             'reply',
         ],
-    }, 0.4, 'compose');
+    }, 0.4, 'compose', pictures.parts);
     let reply = String(res?.reply ?? '').trim();
     let blocks = null;
     let imagesMade = 0;

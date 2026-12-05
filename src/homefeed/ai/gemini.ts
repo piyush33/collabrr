@@ -19,6 +19,8 @@ export async function geminiJson<T>(opts: {
   /** Gemini 2.5 "thinking" tokens; 0 turns it off (much faster). */
   thinkingBudget?: number;
   tag: string;
+  /** More parts after the prompt, e.g. labels and inline images. */
+  extraParts?: object[];
 }): Promise<T> {
   await beforeAiCall();
   let res: Response;
@@ -34,7 +36,12 @@ export async function geminiJson<T>(opts: {
           'x-goog-api-key': opts.apiKey,
         },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: opts.prompt }, ...(opts.extraParts ?? [])],
+            },
+          ],
           generationConfig: {
             temperature: opts.temperature ?? 0.4,
             responseMimeType: 'application/json',
