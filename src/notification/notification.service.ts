@@ -22,7 +22,8 @@ export type NotificationType =
   | 'replied'
   | 'mentioned'
   | 'followed'
-  | 'space_added';
+  | 'space_added'
+  | 'converge_decided';
 
 type New = {
   type: NotificationType;
@@ -63,7 +64,7 @@ export class NotificationService {
     const unreadOnly = n.type === 'followed' || n.type === 'space_added';
     await this.db
       .query(
-      `INSERT INTO notification (type, "organizationId", "userId", "targetUserId", "homefeedItemId", "layerId", snippet)
+        `INSERT INTO notification (type, "organizationId", "userId", "targetUserId", "homefeedItemId", "layerId", snippet)
        SELECT $1::varchar, $2::int, $3::int, $4::int, $5::int, $6::int, $7::varchar
        WHERE EXISTS (SELECT 1 FROM organization_member m WHERE m."organizationId" = $2 AND m."userId" = $4 AND m."isActive")
          AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM homefeed h WHERE h.id = $5 AND ${cardVisibleTo('h', '$4')}))
@@ -73,23 +74,27 @@ export class NotificationService {
              AND x."homefeedItemId" IS NOT DISTINCT FROM $5::int AND x."layerId" IS NOT DISTINCT FROM $6::int
              AND ($8::bool IS FALSE OR x."readAt" IS NULL)
              AND (x.type NOT IN ('commented', 'replied') OR x."readAt" IS NULL))`,
-      [
-        n.type,
-        n.orgId,
-        n.actorId,
-        n.targetId,
-        n.cardId ?? null,
-        n.layerId ?? null,
-        clip(n.snippet),
-        unreadOnly,
-      ],
-    )
+        [
+          n.type,
+          n.orgId,
+          n.actorId,
+          n.targetId,
+          n.cardId ?? null,
+          n.layerId ?? null,
+          clip(n.snippet),
+          unreadOnly,
+        ],
+      )
       .catch((e: Error) => this.log.warn(`${n.type} not saved: ${e.message}`));
   }
 
   // ---------- creation (called by the features) ----------
 
-  async createFollowNotification(orgId: number, actorId: number, targetId: number) {
+  async createFollowNotification(
+    orgId: number,
+    actorId: number,
+    targetId: number,
+  ) {
     await this.notify({ type: 'followed', orgId, actorId, targetId });
   }
 
@@ -98,13 +103,25 @@ export class NotificationService {
       `SELECT id, "organizationId" AS "orgId", "createdById" AS author FROM homefeed WHERE id = $1`,
       [cardId],
     );
-    return c as { id: number; orgId: number; author: number | null } | undefined;
+    return c as
+      | { id: number; orgId: number; author: number | null }
+      | undefined;
   }
 
-  private async onCard(type: NotificationType, actor: ProfileUser, card: Homefeed) {
+  private async onCard(
+    type: NotificationType,
+    actor: ProfileUser,
+    card: Homefeed,
+  ) {
     const c = await this.cardFacts(card.id);
     if (!c?.author) return;
-    await this.notify({ type, orgId: c.orgId, actorId: actor.id, targetId: c.author, cardId: c.id });
+    await this.notify({
+      type,
+      orgId: c.orgId,
+      actorId: actor.id,
+      targetId: c.author,
+      cardId: c.id,
+    });
   }
 
   createLikeNotification(actor: ProfileUser, card: Homefeed) {
@@ -127,32 +144,62 @@ export class NotificationService {
   ) {
     const c = await this.cardFacts(cardId);
     if (!c) return;
-    const [actor] = await this.db.query(`SELECT id FROM profile_user WHERE username = $1`, [actorUsername]);
+    const [actor] = await this.db.query(
+      `SELECT id FROM profile_user WHERE username = $1`,
+      [actorUsername],
+    );
     if (!actor) return;
     const told = new Set<number>([actor.id]);
     if (repliedToUsername) {
-      const [r] = await this.db.query(`SELECT id FROM profile_user WHERE username = $1`, [repliedToUsername]);
+      const [r] = await this.db.query(
+        `SELECT id FROM profile_user WHERE username = $1`,
+        [repliedToUsername],
+      );
       if (r && !told.has(r.id)) {
         told.add(r.id);
-        await this.notify({ type: 'replied', orgId: c.orgId, actorId: actor.id, targetId: r.id, cardId, snippet: text });
+        await this.notify({
+          type: 'replied',
+          orgId: c.orgId,
+          actorId: actor.id,
+          targetId: r.id,
+          cardId,
+          snippet: text,
+        });
       }
     }
     if (c.author && !told.has(c.author)) {
       told.add(c.author);
-      await this.notify({ type: 'commented', orgId: c.orgId, actorId: actor.id, targetId: c.author, cardId, snippet: text });
+      await this.notify({
+        type: 'commented',
+        orgId: c.orgId,
+        actorId: actor.id,
+        targetId: c.author,
+        cardId,
+        snippet: text,
+      });
     }
     await this.mention(c.orgId, actor.id, cardId, text, told);
   }
 
   /** @username (or @123 for a card's author) in a new card. */
-  async createMentionNotifications(actor: ProfileUser, item: Homefeed): Promise<void> {
+  async createMentionNotifications(
+    actor: ProfileUser,
+    item: Homefeed,
+  ): Promise<void> {
     const [h] = await this.db.query(
       `SELECT id, "organizationId" AS "orgId", title, description, text FROM homefeed WHERE id = $1`,
       [item.id],
     );
     if (!h?.orgId) return;
     const source = [h.title, h.description, h.text].filter(Boolean).join(' ');
-    await this.mention(h.orgId, actor.id, h.id, source, new Set([actor.id]), h.title);
+    await this.mention(
+      h.orgId,
+      actor.id,
+      h.id,
+      source,
+      new Set([actor.id]),
+      h.title,
+    );
   }
 
   private async mention(
@@ -163,7 +210,11 @@ export class NotificationService {
     skip: Set<number>,
     snippet?: string,
   ) {
-    const tokens = [...new Set(Array.from(text.matchAll(MENTION_RE), (m) => m[1].replace(/\.+$/, '')))];
+    const tokens = [
+      ...new Set(
+        Array.from(text.matchAll(MENTION_RE), (m) => m[1].replace(/\.+$/, '')),
+      ),
+    ];
     if (!tokens.length) return;
     const names = tokens.filter((t) => !/^\d+$/.test(t));
     const cardIds = tokens.filter((t) => /^\d+$/.test(t)).map(Number);
@@ -177,12 +228,30 @@ export class NotificationService {
       if (skip.has(id)) continue;
       skip.add(id);
       // notify() drops anyone outside the workspace or who can't see the card.
-      await this.notify({ type: 'mentioned', orgId, actorId, targetId: id, cardId, snippet: snippet ?? text });
+      await this.notify({
+        type: 'mentioned',
+        orgId,
+        actorId,
+        targetId: id,
+        cardId,
+        snippet: snippet ?? text,
+      });
     }
   }
 
-  async createSpaceAddedNotification(orgId: number, layerId: number, actorId: number, targetId: number) {
-    await this.notify({ type: 'space_added', orgId, actorId, targetId, layerId });
+  async createSpaceAddedNotification(
+    orgId: number,
+    layerId: number,
+    actorId: number,
+    targetId: number,
+  ) {
+    await this.notify({
+      type: 'space_added',
+      orgId,
+      actorId,
+      targetId,
+      layerId,
+    });
   }
 
   // ---------- reads ----------
@@ -217,9 +286,19 @@ export class NotificationService {
       createdAt: r.createdAt,
       read: !!r.readAt,
       snippet: r.snippet,
-      actor: r.actorUsername ? { username: r.actorUsername, name: r.actorName, image: r.actorImage } : null,
-      card: r.cardId ? { id: r.cardId, title: r.cardTitle, image: r.cardImage } : null,
-      space: r.layerId ? { id: r.layerId, topic: r.layerTopic, cardId: r.layerCardId ?? r.cardId } : null,
+      actor: r.actorUsername
+        ? { username: r.actorUsername, name: r.actorName, image: r.actorImage }
+        : null,
+      card: r.cardId
+        ? { id: r.cardId, title: r.cardTitle, image: r.cardImage }
+        : null,
+      space: r.layerId
+        ? {
+            id: r.layerId,
+            topic: r.layerTopic,
+            cardId: r.layerCardId ?? r.cardId,
+          }
+        : null,
     }));
   }
 
@@ -245,7 +324,11 @@ export class NotificationService {
     return Array.isArray(r) ? (r[1] ?? 0) : 0;
   }
 
-  async markOneRead(orgId: number, username: string, id: number): Promise<void> {
+  async markOneRead(
+    orgId: number,
+    username: string,
+    id: number,
+  ): Promise<void> {
     const uid = await this.me(orgId, username);
     await this.db.query(
       `UPDATE notification SET "readAt" = now()

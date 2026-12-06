@@ -50,3 +50,17 @@ export declare class ConvergeTimer {
     running: boolean;
     setBy: string;
 }
+export declare class ConvergeDecision {
+    id: number;
+    layer: LinkedCardLayer;
+    pointId: string;
+    position: number | null;
+    reason: string;
+    decidedBy: string;
+    tally: {
+        counts: number[];
+        voted: number;
+        eligible: number;
+    };
+    decidedAt: Date;
+}

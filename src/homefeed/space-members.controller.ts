@@ -5,6 +5,7 @@
 //   POST   /orgs/:orgId/homefeed/layers/:layerId/members {username}
 //   DELETE /orgs/:orgId/homefeed/layers/:layerId/members/:username (yourself: leave)
 //   PATCH  /orgs/:orgId/homefeed/layers/:layerId/lock {locked}
+//   PATCH  /orgs/:orgId/homefeed/layers/:layerId/members/:username/decider {canDecide}
 // AccessGuard has already checked access to :layerId.
 import {
   Body,
@@ -53,6 +54,23 @@ export class SpaceMembersController {
       layerId,
       req.user.username,
       String(username ?? ''),
+    );
+  }
+
+  @Patch('members/:username/decider')
+  setDecider(
+    @Param('orgId', ParseIntPipe) orgId: number,
+    @Param('layerId', ParseIntPipe) layerId: number,
+    @Param('username') username: string,
+    @Body('canDecide') canDecide: unknown,
+    @Req() req: any,
+  ) {
+    return this.spaces.setDecider(
+      orgId,
+      layerId,
+      req.user.username,
+      username,
+      canDecide,
     );
   }
 

@@ -9,7 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ConvergeTimer = exports.ConvergeVote = exports.ConvergeReading = exports.ThinkTask = void 0;
+exports.ConvergeDecision = exports.ConvergeTimer = exports.ConvergeVote = exports.ConvergeReading = exports.ThinkTask = void 0;
 const typeorm_1 = require("typeorm");
 const linked_card_layer_entity_1 = require("../linked-card-layer.entity");
 let ThinkTask = class ThinkTask {
@@ -154,4 +154,44 @@ exports.ConvergeTimer = ConvergeTimer = __decorate([
     (0, typeorm_1.Entity)(),
     (0, typeorm_1.Unique)(['layer', 'pointId'])
 ], ConvergeTimer);
+let ConvergeDecision = class ConvergeDecision {
+};
+exports.ConvergeDecision = ConvergeDecision;
+__decorate([
+    (0, typeorm_1.PrimaryGeneratedColumn)(),
+    __metadata("design:type", Number)
+], ConvergeDecision.prototype, "id", void 0);
+__decorate([
+    (0, typeorm_1.Index)(),
+    (0, typeorm_1.ManyToOne)(() => linked_card_layer_entity_1.LinkedCardLayer, { onDelete: 'CASCADE', nullable: false }),
+    __metadata("design:type", linked_card_layer_entity_1.LinkedCardLayer)
+], ConvergeDecision.prototype, "layer", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ length: 64 }),
+    __metadata("design:type", String)
+], ConvergeDecision.prototype, "pointId", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'int', nullable: true }),
+    __metadata("design:type", Number)
+], ConvergeDecision.prototype, "position", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'text' }),
+    __metadata("design:type", String)
+], ConvergeDecision.prototype, "reason", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ length: 64 }),
+    __metadata("design:type", String)
+], ConvergeDecision.prototype, "decidedBy", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'jsonb' }),
+    __metadata("design:type", Object)
+], ConvergeDecision.prototype, "tally", void 0);
+__decorate([
+    (0, typeorm_1.CreateDateColumn)({ type: 'timestamptz' }),
+    __metadata("design:type", Date)
+], ConvergeDecision.prototype, "decidedAt", void 0);
+exports.ConvergeDecision = ConvergeDecision = __decorate([
+    (0, typeorm_1.Entity)(),
+    (0, typeorm_1.Unique)(['layer', 'pointId'])
+], ConvergeDecision);
 //# sourceMappingURL=think.entities.js.map

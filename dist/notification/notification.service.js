@@ -68,7 +68,13 @@ let NotificationService = class NotificationService {
         const c = await this.cardFacts(card.id);
         if (!c?.author)
             return;
-        await this.notify({ type, orgId: c.orgId, actorId: actor.id, targetId: c.author, cardId: c.id });
+        await this.notify({
+            type,
+            orgId: c.orgId,
+            actorId: actor.id,
+            targetId: c.author,
+            cardId: c.id,
+        });
     }
     createLikeNotification(actor, card) {
         return this.onCard('liked', actor, card);
@@ -88,12 +94,26 @@ let NotificationService = class NotificationService {
             const [r] = await this.db.query(`SELECT id FROM profile_user WHERE username = $1`, [repliedToUsername]);
             if (r && !told.has(r.id)) {
                 told.add(r.id);
-                await this.notify({ type: 'replied', orgId: c.orgId, actorId: actor.id, targetId: r.id, cardId, snippet: text });
+                await this.notify({
+                    type: 'replied',
+                    orgId: c.orgId,
+                    actorId: actor.id,
+                    targetId: r.id,
+                    cardId,
+                    snippet: text,
+                });
             }
         }
         if (c.author && !told.has(c.author)) {
             told.add(c.author);
-            await this.notify({ type: 'commented', orgId: c.orgId, actorId: actor.id, targetId: c.author, cardId, snippet: text });
+            await this.notify({
+                type: 'commented',
+                orgId: c.orgId,
+                actorId: actor.id,
+                targetId: c.author,
+                cardId,
+                snippet: text,
+            });
         }
         await this.mention(c.orgId, actor.id, cardId, text, told);
     }
@@ -105,7 +125,9 @@ let NotificationService = class NotificationService {
         await this.mention(h.orgId, actor.id, h.id, source, new Set([actor.id]), h.title);
     }
     async mention(orgId, actorId, cardId, text, skip, snippet) {
-        const tokens = [...new Set(Array.from(text.matchAll(MENTION_RE), (m) => m[1].replace(/\.+$/, '')))];
+        const tokens = [
+            ...new Set(Array.from(text.matchAll(MENTION_RE), (m) => m[1].replace(/\.+$/, ''))),
+        ];
         if (!tokens.length)
             return;
         const names = tokens.filter((t) => !/^\d+$/.test(t));
@@ -117,11 +139,24 @@ let NotificationService = class NotificationService {
             if (skip.has(id))
                 continue;
             skip.add(id);
-            await this.notify({ type: 'mentioned', orgId, actorId, targetId: id, cardId, snippet: snippet ?? text });
+            await this.notify({
+                type: 'mentioned',
+                orgId,
+                actorId,
+                targetId: id,
+                cardId,
+                snippet: snippet ?? text,
+            });
         }
     }
     async createSpaceAddedNotification(orgId, layerId, actorId, targetId) {
-        await this.notify({ type: 'space_added', orgId, actorId, targetId, layerId });
+        await this.notify({
+            type: 'space_added',
+            orgId,
+            actorId,
+            targetId,
+            layerId,
+        });
     }
     async list(orgId, username, before) {
         const uid = await this.me(orgId, username);
@@ -146,9 +181,19 @@ let NotificationService = class NotificationService {
             createdAt: r.createdAt,
             read: !!r.readAt,
             snippet: r.snippet,
-            actor: r.actorUsername ? { username: r.actorUsername, name: r.actorName, image: r.actorImage } : null,
-            card: r.cardId ? { id: r.cardId, title: r.cardTitle, image: r.cardImage } : null,
-            space: r.layerId ? { id: r.layerId, topic: r.layerTopic, cardId: r.layerCardId ?? r.cardId } : null,
+            actor: r.actorUsername
+                ? { username: r.actorUsername, name: r.actorName, image: r.actorImage }
+                : null,
+            card: r.cardId
+                ? { id: r.cardId, title: r.cardTitle, image: r.cardImage }
+                : null,
+            space: r.layerId
+                ? {
+                    id: r.layerId,
+                    topic: r.layerTopic,
+                    cardId: r.layerCardId ?? r.cardId,
+                }
+                : null,
         }));
     }
     async getUnreadCount(orgId, username) {

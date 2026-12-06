@@ -138,3 +138,39 @@ export class ConvergeTimer {
   @Column({ length: 64 })
   setBy: string;
 }
+
+/**
+ * A call made on a point by someone who answers for it (a space decider):
+ * a chosen position, or null for "none of these / defer", with the reason
+ * and the vote as it stood. It closes the point until it's reopened.
+ */
+@Entity()
+@Unique(['layer', 'pointId'])
+export class ConvergeDecision {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Index()
+  @ManyToOne(() => LinkedCardLayer, { onDelete: 'CASCADE', nullable: false })
+  layer: LinkedCardLayer;
+
+  @Column({ length: 64 })
+  pointId: string;
+
+  /** Index into the point's positions; null = deferred. */
+  @Column({ type: 'int', nullable: true })
+  position: number | null;
+
+  @Column({ type: 'text' })
+  reason: string;
+
+  @Column({ length: 64 })
+  decidedBy: string;
+
+  /** The vote when the call was made: counts per position, who voted, who could. */
+  @Column({ type: 'jsonb' })
+  tally: { counts: number[]; voted: number; eligible: number };
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  decidedAt: Date;
+}

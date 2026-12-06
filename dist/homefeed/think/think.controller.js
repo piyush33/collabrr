@@ -37,22 +37,46 @@ let ThinkController = class ThinkController {
         return this.think.get(orgId, this.username(req), id);
     }
     async state(orgId, layerId, req) {
-        await this.homefeed.assertLayerAccess(orgId, this.username(req), layerId);
-        return this.converge.state(layerId);
+        const username = this.username(req);
+        await this.homefeed.assertLayerAccess(orgId, username, layerId);
+        return this.withViewer(orgId, layerId, username, await this.converge.state(layerId));
+    }
+    async withViewer(orgId, layerId, username, state) {
+        const [canDecide, deciders] = await Promise.all([
+            this.converge.canDecide(orgId, layerId, username),
+            this.converge.deciders(orgId, layerId),
+        ]);
+        return { ...state, canDecide, deciders };
+    }
+    async decide(orgId, layerId, body, req) {
+        const username = this.username(req);
+        await this.homefeed.assertLayerAccess(orgId, username, layerId);
+        if (!body?.pointId)
+            throw new common_1.BadRequestException('pointId is required');
+        const state = await this.converge.decide(orgId, layerId, username, String(body.pointId), body.position ?? null, String(body.reason ?? ''));
+        return this.withViewer(orgId, layerId, username, state);
+    }
+    async reopen(orgId, layerId, body, req) {
+        const username = this.username(req);
+        await this.homefeed.assertLayerAccess(orgId, username, layerId);
+        if (!body?.pointId)
+            throw new common_1.BadRequestException('pointId is required');
+        const state = await this.converge.reopen(orgId, layerId, username, String(body.pointId));
+        return this.withViewer(orgId, layerId, username, state);
     }
     async vote(orgId, layerId, body, req) {
         const username = this.username(req);
         await this.homefeed.assertLayerAccess(orgId, username, layerId);
         if (!body?.pointId)
             throw new common_1.BadRequestException('pointId is required');
-        return this.converge.vote(layerId, username, String(body.pointId), body.position ?? null);
+        return this.withViewer(orgId, layerId, username, await this.converge.vote(layerId, username, String(body.pointId), body.position ?? null));
     }
     async timer(orgId, layerId, body, req) {
         const username = this.username(req);
         await this.homefeed.assertLayerAccess(orgId, username, layerId);
         if (!body?.pointId || !body?.op)
             throw new common_1.BadRequestException('pointId and op are required');
-        return this.converge.timer(layerId, username, String(body.pointId), String(body.op), body.durationMs);
+        return this.withViewer(orgId, layerId, username, await this.converge.timer(layerId, username, String(body.pointId), String(body.op), body.durationMs));
     }
 };
 exports.ThinkController = ThinkController;
@@ -85,6 +109,28 @@ __decorate([
     __metadata("design:paramtypes", [Number, Number, Object]),
     __metadata("design:returntype", Promise)
 ], ThinkController.prototype, "state", null);
+__decorate([
+    (0, common_1.Post)('layers/:layerId/converge/decide'),
+    (0, common_1.HttpCode)(200),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Param)('layerId', common_1.ParseIntPipe)),
+    __param(2, (0, common_1.Body)()),
+    __param(3, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, Object, Object]),
+    __metadata("design:returntype", Promise)
+], ThinkController.prototype, "decide", null);
+__decorate([
+    (0, common_1.Post)('layers/:layerId/converge/reopen'),
+    (0, common_1.HttpCode)(200),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Param)('layerId', common_1.ParseIntPipe)),
+    __param(2, (0, common_1.Body)()),
+    __param(3, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, Object, Object]),
+    __metadata("design:returntype", Promise)
+], ThinkController.prototype, "reopen", null);
 __decorate([
     (0, common_1.Post)('layers/:layerId/converge/vote'),
     (0, common_1.HttpCode)(200),

@@ -38,4 +38,8 @@ export class LayerMember {
 
   @Column({ default: true })
   isActive: boolean;
+
+  /** May make the call on a convergence point (besides the space's creator and workspace admins). */
+  @Column({ default: false })
+  canDecide: boolean;
 }

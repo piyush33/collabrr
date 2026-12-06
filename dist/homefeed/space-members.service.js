@@ -47,7 +47,7 @@ let SpaceMembersService = class SpaceMembersService {
     }
     async list(orgId, layerId, viewer) {
         const c = await this.ctx(orgId, layerId, viewer);
-        const rows = await this.db.query(`SELECT u.username, u.name, u.image, (u.id = $3) AS "isCreator", om.role AS "orgRole"
+        const rows = await this.db.query(`SELECT u.username, u.name, u.image, (u.id = $3) AS "isCreator", om.role AS "orgRole", lm."canDecide" AS "canDecide"
        FROM layer_member lm JOIN profile_user u ON u.id = lm."userId"
        JOIN organization_member om ON om."userId" = u.id AND om."organizationId" = $1 AND om."isActive"
        WHERE lm."layerId" = $2 AND lm."isActive"
@@ -77,6 +77,19 @@ let SpaceMembersService = class SpaceMembersService {
         await this.notifications
             .createSpaceAddedNotification(orgId, layerId, c.uid, t.id)
             .catch(() => undefined);
+        return this.list(orgId, layerId, actor);
+    }
+    async setDecider(orgId, layerId, actor, target, on) {
+        const c = await this.ctx(orgId, layerId, actor);
+        if (!c.canManage)
+            throw new common_1.ForbiddenException("Only the space's creator or a workspace admin can choose who decides");
+        const r = await this.db.query(`UPDATE layer_member lm SET "canDecide" = $3
+       FROM profile_user u
+       WHERE lm."userId" = u.id AND lm."layerId" = $1 AND u.username = $2 AND lm."isActive"
+       RETURNING lm.id`, [layerId, target, !!on]);
+        const n = Array.isArray(r[0]) ? r[0].length : r.length;
+        if (!n)
+            throw new common_1.NotFoundException('That person is not a member of this space');
         return this.list(orgId, layerId, actor);
     }
     async remove(orgId, layerId, actor, target) {
