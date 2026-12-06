@@ -22,14 +22,38 @@ export declare class ThinkController {
         result: Record<string, unknown>;
         error: string;
     }>;
-    state(orgId: number, layerId: number, req: any): Promise<import("./converge.service").ConvergeState>;
+    state(orgId: number, layerId: number, req: any): Promise<{
+        canDecide: any;
+        deciders: string[];
+    }>;
+    private withViewer;
+    decide(orgId: number, layerId: number, body: {
+        pointId?: string;
+        position?: number | null;
+        reason?: string;
+    }, req: any): Promise<{
+        canDecide: any;
+        deciders: string[];
+    }>;
+    reopen(orgId: number, layerId: number, body: {
+        pointId?: string;
+    }, req: any): Promise<{
+        canDecide: any;
+        deciders: string[];
+    }>;
     vote(orgId: number, layerId: number, body: {
         pointId?: string;
         position?: number | null;
-    }, req: any): Promise<import("./converge.service").ConvergeState>;
+    }, req: any): Promise<{
+        canDecide: any;
+        deciders: string[];
+    }>;
     timer(orgId: number, layerId: number, body: {
         pointId?: string;
         op?: string;
         durationMs?: number;
-    }, req: any): Promise<import("./converge.service").ConvergeState>;
+    }, req: any): Promise<{
+        canDecide: any;
+        deciders: string[];
+    }>;
 }

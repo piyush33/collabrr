@@ -521,6 +521,8 @@ export async function decide(body: {
   choice?: string;
   votes?: { stance: string; voters: string[] }[];
   participants?: number;
+  /** A call made by a decider instead of (or before) a majority vote. */
+  call?: { by: string; reason: string; voted: number; eligible: number };
 }) {
   const tally = (body.votes ?? [])
     .map(
@@ -537,11 +539,11 @@ ${cardLines(body.cards)}
 
 The decision: "${clip(body.point.question, 300)}"
 Positions: ${JSON.stringify(body.point.positions)}
-${body.choice ? `The team converged on: "${clip(body.choice, 200)}"` : 'Pick the position the evidence supports best, or a combination if that is clearly better.'}
-${tally ? `Votes from the ${body.participants ?? '?'} people who contributed to this ${body.point.phase && body.point.phase !== 'Across phases' ? `phase (${body.point.phase})` : 'space'}: ${tally}. ${voted} of ${body.participants ?? '?'} voted.` : ''}
+${body.choice ? (body.call ? `@${clip(body.call.by, 64)}, who answers for this decision in the space, made the call: "${clip(body.choice, 200)}". Their reason: "${clip(body.call.reason, 500)}". This was a call, not a majority vote (${body.call.voted} of ${body.call.eligible} had voted when it was made).` : `The team converged on: "${clip(body.choice, 200)}"`) : 'Pick the position the evidence supports best, or a combination if that is clearly better.'}
+${tally ? `Votes from the ${body.participants ?? '?'} members of this space: ${tally}. ${voted} of ${body.participants ?? '?'} voted.` : ''}
 
 Write two things:
-1. "decision": the convergence card. It must answer exactly this point's question ("${clip(body.point.question, 300)}") and nothing else: don't settle other questions in the space, even ones the same cards touch. "title" states what the team converged on for this question, in one line. "description" says what changes. "text" gives the reasoning in 2-4 short sentences citing the cards (@id), and reflects the balance of the vote honestly: say how many of the participants backed it (e.g. "Backed by 3 of 5 contributors"), and name the dissenting view and how it is handled. "roleTypes" fit what it is (often ["decision-rationale"], but e.g. ["mitigation"] or ["claim"] if that's what it is). "rationale" says why this converged. "relatedCardIds" are the cards it rests on.
+1. "decision": the convergence card. It must answer exactly this point's question ("${clip(body.point.question, 300)}") and nothing else: don't settle other questions in the space, even ones the same cards touch. "title" states what the team converged on for this question, in one line. "description" says what changes. "text" gives the reasoning in 2-4 short sentences citing the cards (@id), and reflects the balance of the vote honestly: say how many of the participants backed it (e.g. "Backed by 3 of 5 members"), and name the dissenting view and how it is handled.${body.call ? ` Because this was a call, say so plainly in "text" (e.g. "@${clip(body.call.by, 64)} made the call: …"), give their reason, and still state how the vote stood and the dissent.` : ''} "roleTypes" fit what it is (often ["decision-rationale"], but e.g. ["mitigation"] or ["claim"] if that's what it is). "rationale" says why this converged. "relatedCardIds" are the cards it rests on.
    ${PHASE_GUIDE}
    Convergence doesn't always mean the Decision phase. Choose "phase" by what the team converged on:
    - decision: ONLY when it commits the team to a course of action (we will / we won't do X).

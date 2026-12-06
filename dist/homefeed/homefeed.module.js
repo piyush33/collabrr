@@ -72,6 +72,7 @@ exports.HomefeedModule = HomefeedModule = __decorate([
                 think_entities_1.ConvergeReading,
                 think_entities_1.ConvergeVote,
                 think_entities_1.ConvergeTimer,
+                think_entities_1.ConvergeDecision,
                 org_category_entity_1.OrgCategory,
             ]),
             notification_module_1.NotificationModule,

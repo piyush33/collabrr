@@ -28,6 +28,9 @@ let SpaceMembersController = class SpaceMembersController {
     add(orgId, layerId, username, req) {
         return this.spaces.add(orgId, layerId, req.user.username, String(username ?? ''));
     }
+    setDecider(orgId, layerId, username, canDecide, req) {
+        return this.spaces.setDecider(orgId, layerId, req.user.username, username, canDecide);
+    }
     remove(orgId, layerId, username, req) {
         return this.spaces.remove(orgId, layerId, req.user.username, username);
     }
@@ -64,6 +67,17 @@ __decorate([
     __metadata("design:paramtypes", [Number, Number, String, Object]),
     __metadata("design:returntype", void 0)
 ], SpaceMembersController.prototype, "add", null);
+__decorate([
+    (0, common_1.Patch)('members/:username/decider'),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Param)('layerId', common_1.ParseIntPipe)),
+    __param(2, (0, common_1.Param)('username')),
+    __param(3, (0, common_1.Body)('canDecide')),
+    __param(4, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, String, Object, Object]),
+    __metadata("design:returntype", void 0)
+], SpaceMembersController.prototype, "setDecider", null);
 __decorate([
     (0, common_1.Delete)('members/:username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),

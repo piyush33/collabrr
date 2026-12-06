@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const crypto_1 = require("crypto");
 const typeorm_2 = require("typeorm");
+const notification_service_1 = require("../../notification/notification.service");
 const think_entities_1 = require("./think.entities");
 const MAX_TIMER_MS = 7 * 24 * 3600 * 1000;
 const STOP = new Set('a an the of to for in on and or vs versus should we our is are be how what which do does it this that with as by'.split(' '));
@@ -47,17 +48,30 @@ function sameTension(a, b) {
         wordOverlap >= 0.5);
 }
 let ConvergeService = class ConvergeService {
-    constructor(readings, votes, timers) {
+    constructor(readings, votes, timers, decisions, db, notifications) {
         this.readings = readings;
         this.votes = votes;
         this.timers = timers;
+        this.decisions = decisions;
+        this.db = db;
+        this.notifications = notifications;
     }
     async state(layerId) {
-        const [reading, votes, timers] = await Promise.all([
+        const [reading, votes, timers, decisions] = await Promise.all([
             this.readings.findOne({ where: { layer: { id: layerId } } }),
             this.votes.find({ where: { layer: { id: layerId } } }),
             this.timers.find({ where: { layer: { id: layerId } } }),
+            this.decisions.find({ where: { layer: { id: layerId } } }),
         ]);
+        const d = {};
+        for (const row of decisions)
+            d[row.pointId] = {
+                position: row.position,
+                reason: row.reason,
+                decidedBy: row.decidedBy,
+                decidedAt: new Date(row.decidedAt).toISOString(),
+                tally: row.tally,
+            };
         const v = {};
         for (const row of votes)
             (v[row.pointId] ??= {})[row.username] = row.position;
@@ -78,12 +92,15 @@ let ConvergeService = class ConvergeService {
                 }
                 : null,
             votes: v,
+            decisions: d,
             timers: t,
         };
     }
     async previousFor(layerId, mode, convergedIds) {
         const s = await this.state(layerId);
-        const isLocked = (id) => Object.keys(s.votes[id] ?? {}).length > 0 || !!s.timers[id];
+        const isLocked = (id) => Object.keys(s.votes[id] ?? {}).length > 0 ||
+            !!s.timers[id] ||
+            !!s.decisions[id];
         const all = s.analysis?.points ?? [];
         return (mode === 'update' ? all : all.filter((p) => isLocked(p.id))).map(({ id, phase, question, positions }) => ({
             id,
@@ -96,7 +113,9 @@ let ConvergeService = class ConvergeService {
     }
     async applyReading(layerId, mode, aiPoints, signature, convergedIds) {
         const s = await this.state(layerId);
-        const isLocked = (id) => Object.keys(s.votes[id] ?? {}).length > 0 || !!s.timers[id];
+        const isLocked = (id) => Object.keys(s.votes[id] ?? {}).length > 0 ||
+            !!s.timers[id] ||
+            !!s.decisions[id];
         const converged = new Set(convergedIds);
         const before = new Map((s.analysis?.points ?? []).map((p) => [p.id, p]));
         const points = [];
@@ -144,6 +163,14 @@ let ConvergeService = class ConvergeService {
             })
                 .execute();
             await this.timers
+                .createQueryBuilder()
+                .delete()
+                .where('"layerId" = :layerId AND "pointId" IN (:...gone)', {
+                layerId,
+                gone,
+            })
+                .execute();
+            await this.decisions
                 .createQueryBuilder()
                 .delete()
                 .where('"layerId" = :layerId AND "pointId" IN (:...gone)', {
@@ -227,6 +254,111 @@ let ConvergeService = class ConvergeService {
         }
         return this.state(layerId);
     }
+    async canDecide(orgId, layerId, username) {
+        const [r] = await this.db.query(`SELECT (l."createdById" = u.id) AS creator, m.role,
+         EXISTS (SELECT 1 FROM layer_member lm WHERE lm."layerId" = l.id AND lm."userId" = u.id AND lm."isActive" AND lm."canDecide") AS decider
+       FROM linked_card_layer l
+       JOIN profile_user u ON u.username = $3
+       JOIN organization_member m ON m."organizationId" = l."organizationId" AND m."userId" = u.id AND m."isActive"
+       WHERE l.id = $2 AND l."organizationId" = $1`, [orgId, layerId, username]);
+        return (!!r &&
+            (r.creator || r.decider || r.role === 'owner' || r.role === 'admin'));
+    }
+    async deciders(orgId, layerId) {
+        const rows = await this.db.query(`SELECT DISTINCT u.username FROM profile_user u
+       JOIN organization_member m ON m."userId" = u.id AND m."organizationId" = $1 AND m."isActive"
+       JOIN linked_card_layer l ON l.id = $2 AND l."organizationId" = $1
+       WHERE l."createdById" = u.id OR m.role IN ('owner', 'admin')
+          OR EXISTS (SELECT 1 FROM layer_member lm WHERE lm."layerId" = l.id AND lm."userId" = u.id AND lm."isActive" AND lm."canDecide")
+       ORDER BY u.username`, [orgId, layerId]);
+        return rows.map((r) => r.username);
+    }
+    async tallyNow(layerId, pointId, positions) {
+        const voters = await this.db.query(`SELECT u.username FROM layer_member lm JOIN profile_user u ON u.id = lm."userId"
+       WHERE lm."layerId" = $1 AND lm."isActive"
+       UNION SELECT h.username FROM homefeed h WHERE h."layerId" = $1 AND h.username IS NOT NULL`, [layerId]);
+        const eligible = new Set(voters.map((v) => v.username));
+        const votes = await this.votes.find({
+            where: { layer: { id: layerId }, pointId },
+        });
+        const counts = Array.from({ length: positions }, () => 0);
+        let voted = 0;
+        for (const v of votes) {
+            if (!eligible.has(v.username) ||
+                v.position < 0 ||
+                v.position >= positions)
+                continue;
+            counts[v.position]++;
+            voted++;
+        }
+        return { counts, voted, eligible: eligible.size };
+    }
+    async decide(orgId, layerId, username, pointId, position, reason) {
+        if (!(await this.canDecide(orgId, layerId, username)))
+            throw new common_1.ForbiddenException("Only this space's deciders (its creator, workspace admins, or people they name) can make the call");
+        const point = await this.pointExists(layerId, pointId);
+        const why = String(reason ?? '')
+            .trim()
+            .replace(/\s+/g, ' ');
+        if (why.length < 3)
+            throw new common_1.BadRequestException('Say why, in a line');
+        if (why.length > 500)
+            throw new common_1.BadRequestException('Keep the reason under 500 characters');
+        let idx = null;
+        if (position !== null && position !== undefined) {
+            idx = Number(position);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= point.positions.length)
+                throw new common_1.BadRequestException('Unknown position');
+        }
+        const tally = await this.tallyNow(layerId, pointId, point.positions.length);
+        const existing = await this.decisions.findOne({
+            where: { layer: { id: layerId }, pointId },
+        });
+        await this.decisions.save({
+            ...(existing ?? {}),
+            layer: { id: layerId },
+            pointId,
+            position: idx,
+            reason: why,
+            decidedBy: username,
+            tally,
+            ...(existing ? { decidedAt: new Date() } : {}),
+        });
+        await this.timers.delete({ layer: { id: layerId }, pointId });
+        await this.notifyDecided(orgId, layerId, username, point, idx);
+        return this.state(layerId);
+    }
+    async reopen(orgId, layerId, username, pointId) {
+        if (!(await this.canDecide(orgId, layerId, username)))
+            throw new common_1.ForbiddenException("Only this space's deciders can reopen a call");
+        await this.pointExists(layerId, pointId);
+        await this.decisions.delete({ layer: { id: layerId }, pointId });
+        return this.state(layerId);
+    }
+    async notifyDecided(orgId, layerId, actor, point, idx) {
+        const cardIds = [
+            ...new Set(point.positions.flatMap((p) => p.cardIds ?? [])),
+        ];
+        const rows = await this.db.query(`SELECT DISTINCT u.id, u.username FROM profile_user u
+       WHERE u.username IN (SELECT v.username FROM converge_vote v WHERE v."layerId" = $1 AND v."pointId" = $2)
+          OR u.username IN (SELECT h.username FROM homefeed h WHERE h."layerId" = $1 AND h.id = ANY($3::int[]))
+          OR u.username = $4`, [layerId, point.id, cardIds, actor]);
+        const me = rows.find((r) => r.username === actor);
+        if (!me)
+            return;
+        const what = idx === null ? 'Deferred' : (point.positions[idx]?.stance ?? '');
+        const snippet = `${what}: ${point.question}`;
+        for (const r of rows)
+            if (r.id !== me.id)
+                await this.notifications.notify({
+                    type: 'converge_decided',
+                    orgId,
+                    actorId: me.id,
+                    targetId: r.id,
+                    layerId,
+                    snippet,
+                });
+    }
 };
 exports.ConvergeService = ConvergeService;
 exports.ConvergeService = ConvergeService = __decorate([
@@ -234,8 +366,13 @@ exports.ConvergeService = ConvergeService = __decorate([
     __param(0, (0, typeorm_1.InjectRepository)(think_entities_1.ConvergeReading)),
     __param(1, (0, typeorm_1.InjectRepository)(think_entities_1.ConvergeVote)),
     __param(2, (0, typeorm_1.InjectRepository)(think_entities_1.ConvergeTimer)),
+    __param(3, (0, typeorm_1.InjectRepository)(think_entities_1.ConvergeDecision)),
+    __param(4, (0, typeorm_1.InjectDataSource)()),
     __metadata("design:paramtypes", [typeorm_2.Repository,
         typeorm_2.Repository,
-        typeorm_2.Repository])
+        typeorm_2.Repository,
+        typeorm_2.Repository,
+        typeorm_2.DataSource,
+        notification_service_1.NotificationService])
 ], ConvergeService);
 //# sourceMappingURL=converge.service.js.map

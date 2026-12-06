@@ -10,6 +10,7 @@ export declare class SpaceMembersController {
     }>;
     list(orgId: number, layerId: number, req: any): Promise<any>;
     add(orgId: number, layerId: number, username: string, req: any): Promise<any>;
+    setDecider(orgId: number, layerId: number, username: string, canDecide: unknown, req: any): Promise<any>;
     remove(orgId: number, layerId: number, username: string, req: any): Promise<{
         username: string;
         removed: boolean;

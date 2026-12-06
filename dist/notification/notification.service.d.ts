@@ -1,7 +1,7 @@
 import { DataSource } from 'typeorm';
 import { ProfileUser } from '../profileusers/profileuser.entity';
 import { Homefeed } from '../homefeed/homefeed.entity';
-export type NotificationType = 'liked' | 'reposted' | 'commented' | 'replied' | 'mentioned' | 'followed' | 'space_added';
+export type NotificationType = 'liked' | 'reposted' | 'commented' | 'replied' | 'mentioned' | 'followed' | 'space_added' | 'converge_decided';
 type New = {
     type: NotificationType;
     orgId: number;

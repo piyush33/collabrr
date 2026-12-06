@@ -12,4 +12,5 @@ export declare class LayerMember {
     user: ProfileUser;
     role: LayerRole;
     isActive: boolean;
+    canDecide: boolean;
 }

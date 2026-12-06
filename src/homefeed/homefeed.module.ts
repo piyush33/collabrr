@@ -33,6 +33,7 @@ import { NotificationModule } from 'src/notification/notification.module';
 import {
   ConvergeReading,
   ConvergeTimer,
+  ConvergeDecision,
   ConvergeVote,
   ThinkTask,
 } from './think/think.entities';
@@ -67,6 +68,7 @@ import { CategoriesController } from './categories/categories.controller';
       ConvergeReading,
       ConvergeVote,
       ConvergeTimer,
+      ConvergeDecision,
       OrgCategory,
     ]),
     NotificationModule,

@@ -47,6 +47,10 @@ __decorate([
     (0, typeorm_1.Column)({ default: true }),
     __metadata("design:type", Boolean)
 ], LayerMember.prototype, "isActive", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ default: false }),
+    __metadata("design:type", Boolean)
+], LayerMember.prototype, "canDecide", void 0);
 exports.LayerMember = LayerMember = __decorate([
     (0, typeorm_1.Entity)(),
     (0, typeorm_1.Unique)(['layer', 'user'])

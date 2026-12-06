@@ -118,6 +118,12 @@ export declare function decide(body: {
         voters: string[];
     }[];
     participants?: number;
+    call?: {
+        by: string;
+        reason: string;
+        voted: number;
+        eligible: number;
+    };
 }): Promise<unknown>;
 export declare function callOutcome(body: {
     category?: string;

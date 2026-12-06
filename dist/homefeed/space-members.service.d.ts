@@ -14,6 +14,7 @@ export declare class SpaceMembersService {
     list(orgId: number, layerId: number, viewer: string): Promise<any>;
     private setMember;
     add(orgId: number, layerId: number, actor: string, target: string): Promise<any>;
+    setDecider(orgId: number, layerId: number, actor: string, target: string, on: unknown): Promise<any>;
     remove(orgId: number, layerId: number, actor: string, target: string): Promise<{
         username: string;
         removed: boolean;
