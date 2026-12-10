@@ -48,14 +48,15 @@ let ContributionService = class ContributionService {
         const layers = [...new Set(cards.map((c) => c.layerId).filter((x) => x != null))];
         const [edges, decisions, weeks] = await Promise.all([
             cards.length ? this.visibleCitations(orgId, me.id, cardSig) : Promise.resolve([]),
-            this.decisions(orgId, layers),
+            this.decisions(orgId, layers, me.id),
             this.activity(orgId, them, me.id),
         ]);
         const value = {
             persona: (0, contribution_1.persona)(cards),
             velocity: (0, contribution_1.velocity)(weeks),
-            ripples: (0, contribution_1.ripples)(cards, them.id, edges, decisions),
+            ripples: (0, contribution_1.ripples)(cards, them.id, edges, decisions.rows),
         };
+        value.ripples.decisions.reading += decisions.cardsReading;
         if (!value.ripples.decisions.reading) {
             this.profileCache.delete(key);
             this.profileCache.set(key, { sig, at: Date.now(), value });
@@ -109,14 +110,44 @@ let ContributionService = class ContributionService {
         const ok = new Set(seen.map((r) => Number(r.id)));
         return all.edges.filter((e) => ok.has(e.fromId));
     }
-    async decisions(orgId, layerIds) {
+    async decisions(orgId, layerIds, viewerId) {
         if (!layerIds.length)
-            return [];
-        const rows = await this.db.query(`SELECT d."layerId", d."pointId", d.position, d.reason, d."decidedBy", d."decidedAt", r.points
+            return { rows: [], cardsReading: 0 };
+        const calls = await this.db.query(`SELECT d."layerId", d."pointId", d.position, d.reason, d."decidedBy", d."decidedAt", r.points
        FROM converge_decision d JOIN converge_reading r ON r."layerId" = d."layerId"
        WHERE d."layerId" = ANY($1::int[])`, [layerIds]);
-        const readings = await this.influence.readings(orgId, rows);
-        return rows.map((d) => ({ ...d, influence: readings.get(`${d.layerId}:${d.pointId}`) ?? null }));
+        const [readings, cardReadings] = await Promise.all([this.influence.readings(orgId, calls), this.influence.cardReadings(orgId, layerIds)]);
+        const rows = calls.map((d) => ({ ...d, influence: readings.get(`${d.layerId}:${d.pointId}`) ?? null }));
+        let cardsReading = 0;
+        const done = [...cardReadings.values()].filter((r) => {
+            if (r.status === 'pending')
+                cardsReading++;
+            return r.status === 'done' && r.influences.length;
+        });
+        const decIds = [...new Set(done.flatMap((r) => r.influences.flatMap((f) => f.decisionIds ?? [])))];
+        const visible = new Set(decIds.length
+            ? (await this.db.query(`SELECT h.id FROM homefeed h WHERE h.id = ANY($1::int[]) AND h."organizationId" = $2 AND ${(0, visibility_sql_1.cardVisibleTo)('h', '$3::int')}`, [decIds, orgId, viewerId])).map((r) => Number(r.id))
+            : []);
+        for (const r of done) {
+            const groups = new Map();
+            for (const f of r.influences) {
+                const key = [...(f.decisionIds ?? [])].sort((a, b) => a - b).join(',');
+                groups.set(key, [...(groups.get(key) ?? []), f]);
+            }
+            for (const [key, fs] of groups) {
+                if (!(fs[0].decisionIds ?? []).some((id) => visible.has(id)))
+                    continue;
+                const pointId = `cards:${key}`;
+                rows.push({
+                    layerId: Number(r.layerId),
+                    pointId,
+                    position: null,
+                    points: [{ id: pointId, question: fs[0].decision ?? 'A decision' }],
+                    influence: { status: 'done', influences: fs },
+                });
+            }
+        }
+        return { rows, cardsReading };
     }
     async activity(orgId, them, viewerId) {
         const rows = await this.db.query(`SELECT floor(extract(epoch FROM (now() - x.at)) / 604800)::int AS wk, count(*)::int AS n
