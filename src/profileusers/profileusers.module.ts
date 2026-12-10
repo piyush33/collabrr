@@ -10,6 +10,7 @@ import { OrganizationMember } from 'src/organization/organization-member.entity'
 import { Organization } from 'src/organization/organization.entity';
 import { Follow } from './follow.entity';
 import { FollowService } from './follow.service';
+import { ContributionService } from './contribution.service';
 import { NotificationModule } from '../notification/notification.module';
 
 @Module({
@@ -25,7 +26,7 @@ import { NotificationModule } from '../notification/notification.module';
       Organization,
     ]),
   ],
-  providers: [ProfileusersService, FollowService],
+  providers: [ProfileusersService, FollowService, ContributionService],
   controllers: [ProfileusersController],
   exports: [ProfileusersService],
 })

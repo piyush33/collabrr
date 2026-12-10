@@ -19,6 +19,7 @@ const organization_member_entity_1 = require("../organization/organization-membe
 const organization_entity_1 = require("../organization/organization.entity");
 const follow_entity_1 = require("./follow.entity");
 const follow_service_1 = require("./follow.service");
+const contribution_service_1 = require("./contribution.service");
 const notification_module_1 = require("../notification/notification.module");
 let ProfileusersModule = class ProfileusersModule {
 };
@@ -37,7 +38,7 @@ exports.ProfileusersModule = ProfileusersModule = __decorate([
                 organization_entity_1.Organization,
             ]),
         ],
-        providers: [profileusers_service_1.ProfileusersService, follow_service_1.FollowService],
+        providers: [profileusers_service_1.ProfileusersService, follow_service_1.FollowService, contribution_service_1.ContributionService],
         controllers: [profileusers_controller_1.ProfileusersController],
         exports: [profileusers_service_1.ProfileusersService],
     })

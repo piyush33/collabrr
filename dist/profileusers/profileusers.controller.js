@@ -17,10 +17,12 @@ const common_1 = require("@nestjs/common");
 const profileusers_service_1 = require("./profileusers.service");
 const follow_service_1 = require("./follow.service");
 const access_decorators_1 = require("../common/auth/access.decorators");
+const contribution_service_1 = require("./contribution.service");
 let ProfileusersController = class ProfileusersController {
-    constructor(usersService, follows) {
+    constructor(usersService, follows, contribution) {
         this.usersService = usersService;
         this.follows = follows;
+        this.contribution = contribution;
     }
     async findOne(orgId, username, req) {
         const p = await this.usersService.findOne(orgId, username);
@@ -40,6 +42,9 @@ let ProfileusersController = class ProfileusersController {
             ...rel,
             ...activity,
         };
+    }
+    contributionOf(orgId, username, req) {
+        return this.contribution.forProfile(orgId, req.user.username, username);
     }
     update(orgId, username, body) {
         return this.usersService.updateProfile(orgId, username, body ?? {});
@@ -70,6 +75,15 @@ __decorate([
     __metadata("design:paramtypes", [Number, String, Object]),
     __metadata("design:returntype", Promise)
 ], ProfileusersController.prototype, "findOne", null);
+__decorate([
+    (0, common_1.Get)(':username/contribution'),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Param)('username')),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, String, Object]),
+    __metadata("design:returntype", void 0)
+], ProfileusersController.prototype, "contributionOf", null);
 __decorate([
     (0, access_decorators_1.ActsAs)('username'),
     (0, common_1.Put)(':username'),
@@ -129,6 +143,7 @@ __decorate([
 exports.ProfileusersController = ProfileusersController = __decorate([
     (0, common_1.Controller)('orgs/:orgId/profileusers'),
     __metadata("design:paramtypes", [profileusers_service_1.ProfileusersService,
-        follow_service_1.FollowService])
+        follow_service_1.FollowService,
+        contribution_service_1.ContributionService])
 ], ProfileusersController);
 //# sourceMappingURL=profileusers.controller.js.map
