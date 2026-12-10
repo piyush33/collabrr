@@ -13,6 +13,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.FeedService = void 0;
+const space_topic_service_1 = require("./space-topic.service");
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
@@ -36,9 +37,10 @@ const date = (s) => {
     return Number.isNaN(d.getTime()) ? undefined : d;
 };
 let FeedService = class FeedService {
-    constructor(homefeed, cards) {
+    constructor(homefeed, cards, topics) {
         this.homefeed = homefeed;
         this.cards = cards;
+        this.topics = topics;
     }
     async rawCategories(orgId, id) {
         const rows = await this.cards
@@ -157,6 +159,20 @@ let FeedService = class FeedService {
             .getRawMany();
         if (!rows.length)
             return { spaces: [] };
+        const unnamed = rows.filter((r) => !r.topic).map((r) => Number(r.id));
+        let topicsPending = 0;
+        if (unnamed.length) {
+            topicsPending = await this.topics.ensureTopics(unnamed);
+            const named = await this.cards.manager.query(`SELECT id, topic, tagline FROM linked_card_layer WHERE id = ANY($1::int[])`, [unnamed]);
+            const byLayer = new Map(named.map((n) => [Number(n.id), n]));
+            for (const r of rows) {
+                const n = byLayer.get(Number(r.id));
+                if (n?.topic) {
+                    r.topic = n.topic;
+                    r.tagline = n.tagline;
+                }
+            }
+        }
         const ids = [...new Set(rows.flatMap((r) => [r.first_id, r.latest_id]))];
         const cards = await this.cards.find({
             where: { id: (0, typeorm_3.In)(ids) },
@@ -196,6 +212,7 @@ let FeedService = class FeedService {
                     people: r.people ?? [],
                 };
             }),
+            ...(topicsPending ? { topicsPending } : {}),
         };
     }
     async categoryStats(orgId, username) {
@@ -278,6 +295,7 @@ exports.FeedService = FeedService = __decorate([
     (0, common_1.Injectable)(),
     __param(1, (0, typeorm_1.InjectRepository)(homefeed_entity_1.Homefeed)),
     __metadata("design:paramtypes", [homefeed_service_1.HomefeedService,
-        typeorm_2.Repository])
+        typeorm_2.Repository,
+        space_topic_service_1.SpaceTopicService])
 ], FeedService);
 //# sourceMappingURL=feed.service.js.map

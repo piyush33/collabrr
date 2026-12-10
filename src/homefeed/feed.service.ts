@@ -1,4 +1,5 @@
 // src/homefeed/feed.service.ts
+import { SpaceTopicService } from './space-topic.service';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
@@ -78,6 +79,7 @@ export class FeedService {
     private readonly homefeed: HomefeedService,
     @InjectRepository(Homefeed)
     private readonly cards: Repository<Homefeed>,
+    private readonly topics: SpaceTopicService,
   ) {}
 
   /** Raw category values in the org that normalise to `id`. */
@@ -211,7 +213,7 @@ export class FeedService {
     orgId: number,
     username: string,
     f: FeedQuery,
-  ): Promise<{ spaces: SpaceInfo[] }> {
+  ): Promise<{ spaces: SpaceInfo[]; topicsPending?: number }> {
     const { qb } = await this.homefeed.visibleCardsQuery(orgId, username);
     if (!(await this.applyFilters(qb, orgId, f))) return { spaces: [] };
     const limit = Math.min(Math.max(Number(f.limit) || 24, 1), 60);
@@ -241,6 +243,27 @@ export class FeedService {
       .limit(limit)
       .getRawMany();
     if (!rows.length) return { spaces: [] };
+
+    // Spaces without a topic are named now, so the list opens with names
+    // (the timed sweep is only the fallback). Any still being named after a
+    // short wait carry on in the background; the client asks again later.
+    const unnamed = rows.filter((r) => !r.topic).map((r) => Number(r.id));
+    let topicsPending = 0;
+    if (unnamed.length) {
+      topicsPending = await this.topics.ensureTopics(unnamed);
+      const named: { id: number; topic: string | null; tagline: string | null }[] = await this.cards.manager.query(
+        `SELECT id, topic, tagline FROM linked_card_layer WHERE id = ANY($1::int[])`,
+        [unnamed],
+      );
+      const byLayer = new Map(named.map((n) => [Number(n.id), n]));
+      for (const r of rows) {
+        const n = byLayer.get(Number(r.id));
+        if (n?.topic) {
+          r.topic = n.topic;
+          r.tagline = n.tagline;
+        }
+      }
+    }
 
     // Titles of each space's first and latest visible card, for spaces that
     // don't have a topic yet and for opening the space.
@@ -285,6 +308,7 @@ export class FeedService {
           people: r.people ?? [],
         };
       }),
+      ...(topicsPending ? { topicsPending } : {}),
     };
   }
 
