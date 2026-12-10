@@ -127,38 +127,41 @@ function velocity(byWeekAgo) {
     return { perWeek, trend, weeks, last4, total12: weeks.reduce((a, b) => a + b, 0) };
 }
 exports.RIPPLE_WEIGHTS = {
-    direct: 1,
-    intoDecision: 2,
-    further: 0.5,
+    samePhase: 1,
+    otherPhase: 2,
+    otherSpace: 3,
     decisive: 3,
     shaped: 2,
     informed: 1,
 };
 const LEVEL_WEIGHT = { 3: exports.RIPPLE_WEIGHTS.decisive, 2: exports.RIPPLE_WEIGHTS.shaped, 1: exports.RIPPLE_WEIGHTS.informed };
 exports.LEVEL_NAME = { 3: 'decisive', 2: 'shaped', 1: 'informed' };
-const reachesDecision = (e) => e.fromPhase === 'decision' || (e.fromRoles ?? []).includes('decision-rationale');
+const livePh = (p) => (p === 'documentation-narrative' ? 'artifact' : (p ?? null));
+const reach = (to, e) => (to.layerId ?? null) !== (e.fromLayer ?? null) ? 'otherSpace' : livePh(to.phase) !== livePh(e.fromPhase) ? 'otherPhase' : 'samePhase';
 function ripples(mine, subjectId, edges, decisions) {
-    const ids = new Set(mine.map((c) => c.id));
-    const ring1 = new Map();
+    const byId = new Map(mine.map((c) => [c.id, c]));
+    const ids = new Set(byId.keys());
+    const blank = () => ({ samePhase: 0, otherPhase: 0, otherSpace: 0 });
+    const reachTotal = blank();
     const perCard = new Map();
     const at = (id) => {
         let v = perCard.get(id);
         if (!v)
-            perCard.set(id, (v = { direct: new Set(), decisions: 0, weight: 0, how: null }));
+            perCard.set(id, (v = { reach: blank(), decisions: 0, weight: 0, how: null }));
         return v;
     };
+    const counted = new Set();
     for (const e of edges) {
-        if (!ids.has(e.toId) || e.fromUser === subjectId || ids.has(e.fromId) || e.fromId === e.toId)
+        const to = byId.get(e.toId);
+        if (!to || e.fromUser === subjectId || ids.has(e.fromId) || e.fromId === e.toId)
             continue;
-        at(e.toId).direct.add(e.fromId);
-        if (!ring1.has(e.fromId) || reachesDecision(e))
-            ring1.set(e.fromId, e);
-    }
-    const ring2 = new Set();
-    for (const e of edges) {
-        if (!ring1.has(e.toId) || ring1.has(e.fromId) || ids.has(e.fromId) || e.fromUser === subjectId)
+        const k = `${e.fromId}>${e.toId}`;
+        if (counted.has(k))
             continue;
-        ring2.add(e.fromId);
+        counted.add(k);
+        const r = reach(to, e);
+        reachTotal[r]++;
+        at(e.toId).reach[r]++;
     }
     const levels = { 3: 0, 2: 0, 1: 0 };
     let reading = 0;
@@ -197,36 +200,26 @@ function ripples(mine, subjectId, edges, decisions) {
         shaped.push({ question: p.question ?? '', level: best.level, how: best.how, cardId: best.cardId, byAi: ai });
     }
     const W = exports.RIPPLE_WEIGHTS;
-    const intoDecision = [...ring1.values()].filter(reachesDecision).length;
-    const direct = ring1.size;
-    const total = Math.round((direct - intoDecision) * W.direct +
-        intoDecision * W.intoDecision +
-        ring2.size * W.further +
-        levels[3] * W.decisive +
-        levels[2] * W.shaped +
-        levels[1] * W.informed);
-    const byId = new Map(mine.map((c) => [c.id, c]));
+    const citeScore = (r) => r.samePhase * W.samePhase + r.otherPhase * W.otherPhase + r.otherSpace * W.otherSpace;
+    const total = citeScore(reachTotal) + levels[3] * W.decisive + levels[2] * W.shaped + levels[1] * W.informed;
     const top = [...perCard.entries()]
         .map(([id, v]) => ({
         id,
         title: byId.get(id)?.title ?? null,
         space: byId.get(id)?.space ?? null,
         layerId: byId.get(id)?.layerId ?? null,
-        cited: v.direct.size,
+        reach: v.reach,
         decisions: v.decisions,
         how: v.how,
-        score: v.direct.size * W.direct + v.weight,
+        ripples: citeScore(v.reach) + v.weight,
     }))
-        .filter((x) => x.score > 0)
-        .sort((a, b) => b.score - a.score || b.id - a.id)
-        .slice(0, 3)
-        .map(({ score: _s, ...x }) => x);
+        .filter((x) => x.ripples > 0)
+        .sort((a, b) => b.ripples - a.ripples || b.reach.otherSpace - a.reach.otherSpace || b.id - a.id)
+        .slice(0, 3);
     shaped.sort((a, b) => b.level - a.level);
     return {
         total,
-        direct,
-        intoDecision,
-        further: ring2.size,
+        citations: reachTotal,
         decisions: {
             count: shaped.length,
             decisive: levels[3],

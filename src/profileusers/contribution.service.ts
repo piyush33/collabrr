@@ -115,7 +115,7 @@ export class ContributionService {
     if (!all || all.sig !== sig) {
       const rows = await this.db.query(
         `SELECT DISTINCT c.id AS "fromId", c."createdById" AS "fromUser",
-                c."roleTypes"::text[] AS "fromRoles", c.phase::text AS "fromPhase",
+                c."layerId" AS "fromLayer", c.phase::text AS "fromPhase",
                 (m[1])::int AS "toId"
          FROM homefeed c
          CROSS JOIN LATERAL regexp_matches(
@@ -125,7 +125,13 @@ export class ContributionService {
       );
       all = {
         sig,
-        edges: rows.map((r: EdgeRow) => ({ ...r, fromId: Number(r.fromId), fromUser: Number(r.fromUser), toId: Number(r.toId) })),
+        edges: rows.map((r: EdgeRow) => ({
+          ...r,
+          fromId: Number(r.fromId),
+          fromUser: Number(r.fromUser),
+          fromLayer: r.fromLayer == null ? null : Number(r.fromLayer),
+          toId: Number(r.toId),
+        })),
       };
       this.edgeCache.delete(orgId);
       this.edgeCache.set(orgId, all);
