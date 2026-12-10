@@ -41,7 +41,13 @@ export class OpenSpacesService {
          FROM linked_card_layer l
          WHERE l."organizationId" = $1
        )
-       SELECT m.id AS "layerId", m.topic, m.yours,
+       SELECT m.id AS "layerId", m.yours,
+              -- A new space has no topic until the topic sweep names it
+              -- (every 10 minutes): show its first card's title meanwhile.
+              COALESCE(m.topic,
+                (SELECT COALESCE(NULLIF(trim(h.title), ''), NULLIF(left(trim(h.description), 80), '')) FROM homefeed h
+                 WHERE h."layerId" = m.id AND ${cardVisibleTo('h', '$2::int')}
+                 ORDER BY h."createdAt" ASC LIMIT 1)) AS topic,
               (SELECT h.id FROM homefeed h WHERE h."layerId" = m.id AND ${cardVisibleTo('h', '$2::int')}
                ORDER BY h."createdAt" DESC LIMIT 1) AS "cardId",
               (SELECT count(*) FROM homefeed h WHERE h."layerId" = m.id)::int AS cards,
