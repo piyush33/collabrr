@@ -1,3 +1,4 @@
+import { SpaceTopicService } from './space-topic.service';
 import { Repository } from 'typeorm';
 import { Homefeed } from './homefeed.entity';
 import { HomefeedService } from './homefeed.service';
@@ -33,12 +34,14 @@ export type FeedPage = {
 export declare class FeedService {
     private readonly homefeed;
     private readonly cards;
-    constructor(homefeed: HomefeedService, cards: Repository<Homefeed>);
+    private readonly topics;
+    constructor(homefeed: HomefeedService, cards: Repository<Homefeed>, topics: SpaceTopicService);
     private rawCategories;
     private applyFilters;
     page(orgId: number, username: string, f: FeedQuery): Promise<FeedPage>;
     spaces(orgId: number, username: string, f: FeedQuery): Promise<{
         spaces: SpaceInfo[];
+        topicsPending?: number;
     }>;
     categoryStats(orgId: number, username: string): Promise<Map<string, {
         cards: number;

@@ -2,8 +2,9 @@
 //
 // Every space keeps a topic and a one-line tagline on its row, so lists like
 // Explore can say what each space is about without generating anything per
-// viewer. Topics only change on a timed sweep (never when a card or summary
-// is saved), so they stay put between sweeps. Each sweep:
+// viewer. A space without a topic is named on demand the moment a list
+// that shows it is opened (ensureTopics, used by Explore); the timed sweep
+// is the fallback, and also refreshes topics as spaces change. Each sweep:
 //
 // 1. Summary first: a space with a saved AI summary takes that summary's
 //    topic and tagline exactly (the newest saved one).
@@ -33,6 +34,8 @@ const FIRST_SWEEP_MS = 30_000;
 const TTL_SECONDS = num(process.env.SPACE_TOPIC_TTL_HOURS, 24) * 3600;
 /** Spaces given a generated topic per sweep (one AI call each). */
 const PER_SWEEP = 8;
+/** Spaces named at once when a list is opened (one AI call each, in parallel). */
+const ON_DEMAND = 24;
 /** A claim older than this is considered abandoned. */
 const CLAIM_SECONDS = 180;
 const MAX_CARDS = 40;
@@ -102,6 +105,45 @@ export class SpaceTopicService implements OnModuleInit, OnModuleDestroy {
       [layerId],
     );
     return row?.sig ?? null;
+  }
+
+  /**
+   * Name, now, the spaces among `layerIds` that have no topic yet (a list
+   * showing them was just opened). Waits up to `waitMs` for the names; any
+   * still being made carry on in the background (the sweep is the fallback).
+   * Returns how many were still in progress when it stopped waiting.
+   */
+  async ensureTopics(layerIds: number[], waitMs = 8000): Promise<number> {
+    const { apiKey, model } = geminiConfig();
+    if (!apiKey || !layerIds.length || process.env.SPACE_TOPICS === 'off') return 0;
+    const due: { id: number; sig: string; org: number | null }[] = await this.db.query(
+      `SELECT l.id, c.sig, l."organizationId" AS org FROM linked_card_layer l
+       JOIN (
+         SELECT h."layerId" AS id, ${FINGERPRINT} AS sig
+         FROM homefeed h WHERE h."layerId" = ANY($1::int[]) AND ${PUBLIC_CARD}
+         GROUP BY h."layerId"
+       ) c ON c.id = l.id
+       WHERE l.topic IS NULL
+         AND (l."topicClaimAt" IS NULL OR l."topicClaimAt" < now() - make_interval(secs => $2))
+       LIMIT $3`,
+      [layerIds, CLAIM_SECONDS, ON_DEMAND],
+    );
+    if (!due.length) return 0;
+    let left = due.length;
+    const all = Promise.allSettled(
+      due.map((s) =>
+        withAi(
+          { orgId: s.org, username: null, feature: 'space-topic', layerId: s.id, billable: true },
+          () => this.refresh(s.id, s.sig, apiKey, model),
+        )
+          .catch((e) => this.log.warn(`space ${s.id}: ${(e as Error).message}`))
+          .finally(() => left--),
+      ),
+    );
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([all, new Promise((r) => (timer = setTimeout(r, waitMs)))]);
+    clearTimeout(timer);
+    return left;
   }
 
   /** One sweep: summary topics first, then generated ones. */

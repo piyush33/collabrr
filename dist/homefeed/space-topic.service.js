@@ -23,6 +23,7 @@ const SWEEP_EVERY_MS = num(process.env.SPACE_TOPIC_SWEEP_MINUTES, 10) * 60_000;
 const FIRST_SWEEP_MS = 30_000;
 const TTL_SECONDS = num(process.env.SPACE_TOPIC_TTL_HOURS, 24) * 3600;
 const PER_SWEEP = 8;
+const ON_DEMAND = 24;
 const CLAIM_SECONDS = 180;
 const MAX_CARDS = 40;
 const PUBLIC_CARD = `h.privacy IS NOT TRUE AND h.visibility = 'org'`;
@@ -73,6 +74,30 @@ let SpaceTopicService = class SpaceTopicService {
         const [row] = await this.db.query(`SELECT ${FINGERPRINT} AS sig FROM homefeed h
        WHERE h."layerId" = $1 AND ${PUBLIC_CARD}`, [layerId]);
         return row?.sig ?? null;
+    }
+    async ensureTopics(layerIds, waitMs = 8000) {
+        const { apiKey, model } = (0, gemini_1.geminiConfig)();
+        if (!apiKey || !layerIds.length || process.env.SPACE_TOPICS === 'off')
+            return 0;
+        const due = await this.db.query(`SELECT l.id, c.sig, l."organizationId" AS org FROM linked_card_layer l
+       JOIN (
+         SELECT h."layerId" AS id, ${FINGERPRINT} AS sig
+         FROM homefeed h WHERE h."layerId" = ANY($1::int[]) AND ${PUBLIC_CARD}
+         GROUP BY h."layerId"
+       ) c ON c.id = l.id
+       WHERE l.topic IS NULL
+         AND (l."topicClaimAt" IS NULL OR l."topicClaimAt" < now() - make_interval(secs => $2))
+       LIMIT $3`, [layerIds, CLAIM_SECONDS, ON_DEMAND]);
+        if (!due.length)
+            return 0;
+        let left = due.length;
+        const all = Promise.allSettled(due.map((s) => (0, ai_context_1.withAi)({ orgId: s.org, username: null, feature: 'space-topic', layerId: s.id, billable: true }, () => this.refresh(s.id, s.sig, apiKey, model))
+            .catch((e) => this.log.warn(`space ${s.id}: ${e.message}`))
+            .finally(() => left--)));
+        let timer;
+        await Promise.race([all, new Promise((r) => (timer = setTimeout(r, waitMs)))]);
+        clearTimeout(timer);
+        return left;
     }
     async sweep() {
         if (this.sweeping)
