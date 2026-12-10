@@ -9,7 +9,14 @@ import {
 } from 'typeorm';
 
 /** How one card shaped a call: 3 decisive, 2 shaped the debate, 1 informed it. */
-export type CardInfluence = { cardId: number; level: 1 | 2 | 3; how: string };
+export type CardInfluence = {
+  cardId: number;
+  level: 1 | 2 | 3;
+  how: string;
+  /** For decisions recorded as cards: the decision (as the AI summed it up) and its cards. */
+  decision?: string;
+  decisionIds?: number[];
+};
 
 /**
  * The AI's reading of how the space's cards shaped one Converge decision,

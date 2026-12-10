@@ -70,15 +70,17 @@ export class ContributionService {
     const layers = [...new Set(cards.map((c) => c.layerId).filter((x): x is number => x != null))];
     const [edges, decisions, weeks] = await Promise.all([
       cards.length ? this.visibleCitations(orgId, me.id, cardSig) : Promise.resolve([] as EdgeRow[]),
-      this.decisions(orgId, layers),
+      this.decisions(orgId, layers, me.id),
       this.activity(orgId, them, me.id),
     ]);
 
     const value = {
       persona: persona(cards),
       velocity: velocity(weeks),
-      ripples: ripples(cards, them.id, edges, decisions),
+      ripples: ripples(cards, them.id, edges, decisions.rows),
     };
+    // Spaces whose decision cards the AI is still reading.
+    value.ripples.decisions.reading += decisions.cardsReading;
     if (!value.ripples.decisions.reading) {
       this.profileCache.delete(key);
       this.profileCache.set(key, { sig, at: Date.now(), value });
@@ -148,17 +150,59 @@ export class ContributionService {
     return all.edges.filter((e) => ok.has(e.fromId));
   }
 
-  /** Calls made in the spaces their (visible) cards are in, with the AI's reading of each. */
-  private async decisions(orgId: number, layerIds: number[]): Promise<DecisionRow[]> {
-    if (!layerIds.length) return [];
-    const rows: (DecisionRow & DecisionRef)[] = await this.db.query(
+  /**
+   * The decisions in the spaces their (visible) cards are in, each with the
+   * AI's reading: Converge calls, and decisions recorded as cards (Decision
+   * phase and Decision Rationale), which the AI reads per space and groups.
+   * A card decision only counts if the viewer can see one of its cards.
+   */
+  private async decisions(orgId: number, layerIds: number[], viewerId: number): Promise<{ rows: DecisionRow[]; cardsReading: number }> {
+    if (!layerIds.length) return { rows: [], cardsReading: 0 };
+    const calls: (DecisionRow & DecisionRef)[] = await this.db.query(
       `SELECT d."layerId", d."pointId", d.position, d.reason, d."decidedBy", d."decidedAt", r.points
        FROM converge_decision d JOIN converge_reading r ON r."layerId" = d."layerId"
        WHERE d."layerId" = ANY($1::int[])`,
       [layerIds],
     );
-    const readings = await this.influence.readings(orgId, rows);
-    return rows.map((d) => ({ ...d, influence: readings.get(`${d.layerId}:${d.pointId}`) ?? null }));
+    const [readings, cardReadings] = await Promise.all([this.influence.readings(orgId, calls), this.influence.cardReadings(orgId, layerIds)]);
+    const rows: DecisionRow[] = calls.map((d) => ({ ...d, influence: readings.get(`${d.layerId}:${d.pointId}`) ?? null }));
+
+    let cardsReading = 0;
+    const done = [...cardReadings.values()].filter((r) => {
+      if (r.status === 'pending') cardsReading++;
+      return r.status === 'done' && r.influences.length;
+    });
+    const decIds = [...new Set(done.flatMap((r) => r.influences.flatMap((f) => f.decisionIds ?? [])))];
+    const visible = new Set<number>(
+      decIds.length
+        ? (
+            await this.db.query(
+              `SELECT h.id FROM homefeed h WHERE h.id = ANY($1::int[]) AND h."organizationId" = $2 AND ${cardVisibleTo('h', '$3::int')}`,
+              [decIds, orgId, viewerId],
+            )
+          ).map((r: { id: number }) => Number(r.id))
+        : [],
+    );
+    for (const r of done) {
+      // One decision per group of decision cards, as the AI grouped them.
+      const groups = new Map<string, typeof r.influences>();
+      for (const f of r.influences) {
+        const key = [...(f.decisionIds ?? [])].sort((a, b) => a - b).join(',');
+        groups.set(key, [...(groups.get(key) ?? []), f]);
+      }
+      for (const [key, fs] of groups) {
+        if (!(fs[0].decisionIds ?? []).some((id) => visible.has(id))) continue;
+        const pointId = `cards:${key}`;
+        rows.push({
+          layerId: Number(r.layerId),
+          pointId,
+          position: null,
+          points: [{ id: pointId, question: fs[0].decision ?? 'A decision' }],
+          influence: { status: 'done', influences: fs },
+        });
+      }
+    }
+    return { rows, cardsReading };
   }
 
   /** Cards they made and comments they wrote, per week, for 12 weeks. */
