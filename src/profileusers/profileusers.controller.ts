@@ -20,12 +20,14 @@ import { ProfileUser } from './profileuser.entity';
 import { FollowerDto, FollowingDto } from 'src/dto/profileuser.dto';
 import { FollowService } from './follow.service';
 import { ActsAs } from '../common/auth/access.decorators';
+import { ContributionService } from './contribution.service';
 
 @Controller('orgs/:orgId/profileusers')
 export class ProfileusersController {
   constructor(
     private readonly usersService: ProfileusersService,
     private readonly follows: FollowService,
+    private readonly contribution: ContributionService,
   ) {}
 
   /** A member's public profile, with follow counts and how they relate to you. */
@@ -52,6 +54,19 @@ export class ProfileusersController {
       ...rel,
       ...activity,
     };
+  }
+
+  /**
+   * How this person contributes to the org's thinking: their persona,
+   * velocity and ripples, counted only from cards the viewer can see.
+   */
+  @Get(':username/contribution')
+  contributionOf(
+    @Param('orgId', ParseIntPipe) orgId: number,
+    @Param('username') username: string,
+    @Req() req: any,
+  ) {
+    return this.contribution.forProfile(orgId, req.user.username, username);
   }
 
   /** Edit your own profile (only profile fields). */
