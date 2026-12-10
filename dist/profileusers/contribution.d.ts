@@ -48,7 +48,7 @@ export declare function velocity(byWeekAgo: {
 export type EdgeRow = {
     fromId: number;
     fromUser: number;
-    fromRoles: string[] | null;
+    fromLayer: number | null;
     fromPhase: string | null;
     toId: number;
 };
@@ -74,9 +74,9 @@ export type DecisionRow = {
     } | null;
 };
 export declare const RIPPLE_WEIGHTS: {
-    direct: number;
-    intoDecision: number;
-    further: number;
+    samePhase: number;
+    otherPhase: number;
+    otherSpace: number;
     decisive: number;
     shaped: number;
     informed: number;
@@ -88,9 +88,11 @@ export declare const LEVEL_NAME: {
 };
 export declare function ripples(mine: CardRow[], subjectId: number, edges: EdgeRow[], decisions: DecisionRow[]): {
     total: number;
-    direct: number;
-    intoDecision: number;
-    further: number;
+    citations: {
+        samePhase: number;
+        otherPhase: number;
+        otherSpace: number;
+    };
     decisions: {
         count: number;
         decisive: number;
@@ -110,14 +112,19 @@ export declare function ripples(mine: CardRow[], subjectId: number, edges: EdgeR
         title: string;
         space: string;
         layerId: number;
-        cited: number;
+        reach: {
+            samePhase: number;
+            otherPhase: number;
+            otherSpace: number;
+        };
         decisions: number;
         how: string;
+        ripples: number;
     }[];
     weights: {
-        direct: number;
-        intoDecision: number;
-        further: number;
+        samePhase: number;
+        otherPhase: number;
+        otherSpace: number;
         decisive: number;
         shaped: number;
         informed: number;
