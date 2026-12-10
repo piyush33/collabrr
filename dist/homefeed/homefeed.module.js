@@ -7,6 +7,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.HomefeedModule = void 0;
+const open_spaces_controller_1 = require("./open-spaces.controller");
+const open_spaces_service_1 = require("./open-spaces.service");
 const artifact_share_controller_1 = require("./artifact-share.controller");
 const search_controller_1 = require("./search.controller");
 const search_service_1 = require("./search.service");
@@ -79,6 +81,7 @@ exports.HomefeedModule = HomefeedModule = __decorate([
         ],
         controllers: [
             homefeed_controller_1.HomefeedController,
+            open_spaces_controller_1.OpenSpacesController,
             layer_summary_controller_1.LayerSummaryController,
             ai_controller_1.AiController,
             space_ideas_controller_1.SpaceIdeasController,
@@ -92,6 +95,7 @@ exports.HomefeedModule = HomefeedModule = __decorate([
         ],
         providers: [
             homefeed_service_1.HomefeedService,
+            open_spaces_service_1.OpenSpacesService,
             card_interactions_service_1.CardInteractionsService,
             space_members_service_1.SpaceMembersService,
             search_service_1.SearchService,

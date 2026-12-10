@@ -1,4 +1,6 @@
 // src/homefeed/homefeed.module.ts
+import { OpenSpacesController } from './open-spaces.controller';
+import { OpenSpacesService } from './open-spaces.service';
 import { ArtifactShareController } from './artifact-share.controller';
 import { SearchController } from './search.controller';
 import { SearchService } from './search.service';
@@ -78,6 +80,7 @@ import { CategoriesController } from './categories/categories.controller';
   ],
   controllers: [
     HomefeedController,
+    OpenSpacesController,
     LayerSummaryController,
     AiController,
     SpaceIdeasController,
@@ -91,6 +94,7 @@ import { CategoriesController } from './categories/categories.controller';
   ],
   providers: [
     HomefeedService,
+    OpenSpacesService,
     CardInteractionsService,
     SpaceMembersService,
     SearchService,
