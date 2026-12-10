@@ -26,6 +26,11 @@ const PROFILE_TTL_MS = 5 * 60_000;
 const MAX_PROFILES = 1000;
 const MAX_ORGS = 200;
 
+/** People per persona request (one space's authors). */
+const MAX_PERSONAS = 60;
+
+export type CardPersona = Pick<ReturnType<typeof persona>, 'id' | 'name' | 'secondary' | 'shape'>;
+
 type Contribution = {
   persona: ReturnType<typeof persona>;
   velocity: ReturnType<typeof velocity>;
@@ -36,6 +41,7 @@ type Contribution = {
 export class ContributionService {
   private readonly edgeCache = new Map<number, { sig: string; edges: EdgeRow[] }>();
   private readonly profileCache = new Map<string, { sig: string; at: number; value: Contribution }>();
+  private readonly personaCache = new Map<string, { sig: string; at: number; value: CardPersona }>();
 
   constructor(
     private readonly db: DataSource,
@@ -87,6 +93,52 @@ export class ContributionService {
       while (this.profileCache.size > MAX_PROFILES) this.profileCache.delete(this.profileCache.keys().next().value!);
     }
     return value;
+  }
+
+  /**
+   * The persona and thinking shape of several people at once (for the
+   * author line on cards), each counted from their cards the viewer can see.
+   * People not in the org are left out.
+   */
+  async personas(orgId: number, viewer: string, usernames: string[]): Promise<Record<string, CardPersona>> {
+    const names = [...new Set(usernames.map((u) => String(u).trim()).filter(Boolean))].slice(0, MAX_PERSONAS);
+    const people: { id: number; username: string }[] = await this.db.query(
+      `SELECT u.id, u.username FROM profile_user u
+       WHERE u.username = ANY($2::text[])
+         AND EXISTS (SELECT 1 FROM organization_member om
+                     WHERE om."organizationId" = $1 AND om."userId" = u.id AND om."isActive")`,
+      [orgId, [viewer, ...names]],
+    );
+    const me = people.find((p) => p.username === viewer);
+    if (!me) throw new NotFoundException('You are not in this workspace');
+    const sig = await this.cardSignature(orgId);
+    const out: Record<string, CardPersona> = {};
+    const todo: { id: number; username: string }[] = [];
+    for (const p of people) {
+      if (!names.includes(p.username)) continue;
+      const hit = this.personaCache.get(`${orgId}:${me.id}:${p.id}`);
+      if (hit && hit.sig === sig && Date.now() - hit.at < PROFILE_TTL_MS) out[p.username] = hit.value;
+      else todo.push(p);
+    }
+    if (todo.length) {
+      const rows: (CardRow & { author: number })[] = await this.db.query(
+        `SELECT h."createdById" AS author, h.id, h.title, h."roleTypes"::text[] AS roles, h.phase::text AS phase,
+                h."layerId", NULL AS space
+         FROM homefeed h
+         WHERE h."organizationId" = $1 AND h."createdById" = ANY($2::int[]) AND ${cardVisibleTo('h', '$3::int')}`,
+        [orgId, todo.map((p) => p.id), me.id],
+      );
+      for (const p of todo) {
+        const full = persona(rows.filter((r) => Number(r.author) === p.id));
+        const value: CardPersona = { id: full.id, name: full.name, secondary: full.secondary, shape: full.shape };
+        out[p.username] = value;
+        const key = `${orgId}:${me.id}:${p.id}`;
+        this.personaCache.delete(key);
+        this.personaCache.set(key, { sig, at: Date.now(), value });
+      }
+      while (this.personaCache.size > MAX_PROFILES * 5) this.personaCache.delete(this.personaCache.keys().next().value!);
+    }
+    return out;
   }
 
   /** Changes whenever a card in the org is added, edited or deleted. */

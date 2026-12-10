@@ -24,6 +24,10 @@ let ProfileusersController = class ProfileusersController {
         this.follows = follows;
         this.contribution = contribution;
     }
+    personas(orgId, u, req) {
+        const list = (Array.isArray(u) ? u.join(',') : (u ?? '')).split(',');
+        return this.contribution.personas(orgId, req.user.username, list);
+    }
     async findOne(orgId, username, req) {
         const p = await this.usersService.findOne(orgId, username);
         const [rel, activity] = await Promise.all([
@@ -66,6 +70,15 @@ let ProfileusersController = class ProfileusersController {
     }
 };
 exports.ProfileusersController = ProfileusersController;
+__decorate([
+    (0, common_1.Get)('personas'),
+    __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Query)('u')),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object, Object]),
+    __metadata("design:returntype", void 0)
+], ProfileusersController.prototype, "personas", null);
 __decorate([
     (0, common_1.Get)(':username'),
     __param(0, (0, common_1.Param)('orgId', common_1.ParseIntPipe)),

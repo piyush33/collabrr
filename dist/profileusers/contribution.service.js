@@ -19,12 +19,14 @@ const REF = `(?:^|[^A-Za-z0-9_/])@([0-9]{1,9})(?![0-9A-Za-z_])`;
 const PROFILE_TTL_MS = 5 * 60_000;
 const MAX_PROFILES = 1000;
 const MAX_ORGS = 200;
+const MAX_PERSONAS = 60;
 let ContributionService = class ContributionService {
     constructor(db, influence) {
         this.db = db;
         this.influence = influence;
         this.edgeCache = new Map();
         this.profileCache = new Map();
+        this.personaCache = new Map();
     }
     async forProfile(orgId, viewer, subject) {
         const people = await this.db.query(`SELECT u.id, u.username FROM profile_user u
@@ -64,6 +66,45 @@ let ContributionService = class ContributionService {
                 this.profileCache.delete(this.profileCache.keys().next().value);
         }
         return value;
+    }
+    async personas(orgId, viewer, usernames) {
+        const names = [...new Set(usernames.map((u) => String(u).trim()).filter(Boolean))].slice(0, MAX_PERSONAS);
+        const people = await this.db.query(`SELECT u.id, u.username FROM profile_user u
+       WHERE u.username = ANY($2::text[])
+         AND EXISTS (SELECT 1 FROM organization_member om
+                     WHERE om."organizationId" = $1 AND om."userId" = u.id AND om."isActive")`, [orgId, [viewer, ...names]]);
+        const me = people.find((p) => p.username === viewer);
+        if (!me)
+            throw new common_1.NotFoundException('You are not in this workspace');
+        const sig = await this.cardSignature(orgId);
+        const out = {};
+        const todo = [];
+        for (const p of people) {
+            if (!names.includes(p.username))
+                continue;
+            const hit = this.personaCache.get(`${orgId}:${me.id}:${p.id}`);
+            if (hit && hit.sig === sig && Date.now() - hit.at < PROFILE_TTL_MS)
+                out[p.username] = hit.value;
+            else
+                todo.push(p);
+        }
+        if (todo.length) {
+            const rows = await this.db.query(`SELECT h."createdById" AS author, h.id, h.title, h."roleTypes"::text[] AS roles, h.phase::text AS phase,
+                h."layerId", NULL AS space
+         FROM homefeed h
+         WHERE h."organizationId" = $1 AND h."createdById" = ANY($2::int[]) AND ${(0, visibility_sql_1.cardVisibleTo)('h', '$3::int')}`, [orgId, todo.map((p) => p.id), me.id]);
+            for (const p of todo) {
+                const full = (0, contribution_1.persona)(rows.filter((r) => Number(r.author) === p.id));
+                const value = { id: full.id, name: full.name, secondary: full.secondary, shape: full.shape };
+                out[p.username] = value;
+                const key = `${orgId}:${me.id}:${p.id}`;
+                this.personaCache.delete(key);
+                this.personaCache.set(key, { sig, at: Date.now(), value });
+            }
+            while (this.personaCache.size > MAX_PROFILES * 5)
+                this.personaCache.delete(this.personaCache.keys().next().value);
+        }
+        return out;
     }
     async cardSignature(orgId) {
         const [r] = await this.db.query(`SELECT count(*)::int AS n,
