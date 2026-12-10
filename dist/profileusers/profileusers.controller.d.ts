@@ -26,64 +26,9 @@ export declare class ProfileusersController {
         website: string;
     }>;
     contributionOf(orgId: number, username: string, req: any): Promise<{
-        persona: {
-            id: import("./contribution").PersonaId;
-            name: string;
-            blurb: string;
-            secondary: {
-                id: import("./contribution").PersonaId;
-                name: string;
-            };
-            shape: {
-                id: import("./contribution").PersonaId;
-                name: string;
-                share: number;
-            }[];
-            range: {
-                roles: number;
-                rolesTotal: number;
-                phases: number;
-                phasesTotal: number;
-            };
-            typedCards: number;
-            minCards: number;
-        };
-        velocity: {
-            perWeek: number;
-            trend: string;
-            weeks: number[];
-            last4: number;
-            total12: number;
-        };
-        ripples: {
-            total: number;
-            direct: number;
-            intoDecision: number;
-            further: number;
-            decisions: {
-                chosen: number;
-                weighed: number;
-                shaped: {
-                    question: string;
-                    chosen: boolean;
-                }[];
-            };
-            top: {
-                id: number;
-                title: string;
-                space: string;
-                layerId: number;
-                cited: number;
-                decisions: number;
-            }[];
-            weights: {
-                direct: number;
-                intoDecision: number;
-                further: number;
-                decisionChosen: number;
-                decisionWeighed: number;
-            };
-        };
+        persona: ReturnType<typeof import("./contribution").persona>;
+        velocity: ReturnType<typeof import("./contribution").velocity>;
+        ripples: ReturnType<typeof import("./contribution").ripples>;
     }>;
     update(orgId: number, username: string, body: Record<string, unknown>): Promise<ProfileUser>;
     follow(orgId: number, username: string, req: any): Promise<{

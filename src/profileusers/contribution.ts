@@ -170,10 +170,22 @@ export type DecisionRow = {
   pointId: string;
   position: number | null;
   points: { id: string; question?: string; positions?: { stance?: string; cardIds?: number[] }[] }[] | null;
+  /** The AI's reading of how cards shaped this call, once it's done. */
+  influence?: { status: string; influences: { cardId: number; level: 1 | 2 | 3; how: string }[] } | null;
 };
 
 /** How much each kind of ripple counts. Shown to people, so keep it simple. */
-export const RIPPLE_WEIGHTS = { direct: 1, intoDecision: 2, further: 0.5, decisionChosen: 3, decisionWeighed: 2 };
+export const RIPPLE_WEIGHTS = {
+  direct: 1,
+  intoDecision: 2,
+  further: 0.5,
+  /** A decision, by how much their thinking shaped it. */
+  decisive: 3,
+  shaped: 2,
+  informed: 1,
+};
+const LEVEL_WEIGHT = { 3: RIPPLE_WEIGHTS.decisive, 2: RIPPLE_WEIGHTS.shaped, 1: RIPPLE_WEIGHTS.informed } as const;
+export const LEVEL_NAME = { 3: 'decisive', 2: 'shaped', 1: 'informed' } as const;
 
 const reachesDecision = (e: EdgeRow) => e.fromPhase === 'decision' || (e.fromRoles ?? []).includes('decision-rationale');
 
@@ -181,10 +193,10 @@ export function ripples(mine: CardRow[], subjectId: number, edges: EdgeRow[], de
   const ids = new Set(mine.map((c) => c.id));
   // Ring 1: other people's cards that cite one of theirs.
   const ring1 = new Map<number, EdgeRow>(); // citing card -> an edge
-  const perCard = new Map<number, { direct: Set<number>; decisions: number; chosen: number }>();
+  const perCard = new Map<number, { direct: Set<number>; decisions: number; weight: number; how: string | null }>();
   const at = (id: number) => {
     let v = perCard.get(id);
-    if (!v) perCard.set(id, (v = { direct: new Set(), decisions: 0, chosen: 0 }));
+    if (!v) perCard.set(id, (v = { direct: new Set(), decisions: 0, weight: 0, how: null }));
     return v;
   };
   for (const e of edges) {
@@ -198,35 +210,47 @@ export function ripples(mine: CardRow[], subjectId: number, edges: EdgeRow[], de
     if (!ring1.has(e.toId) || ring1.has(e.fromId) || ids.has(e.fromId) || e.fromUser === subjectId) continue;
     ring2.add(e.fromId);
   }
-  // Decisions: a call made on a point whose positions drew on their cards.
-  let chosen = 0;
-  let weighed = 0;
-  const shaped: { question: string; chosen: boolean }[] = [];
+  // Decisions. Once the AI has read a call, how much their cards shaped it
+  // (a losing counter-claim can be decisive). Until then, a stand-in from the
+  // positions: a card behind the chosen one counts as decisive, behind
+  // another as having shaped the debate.
+  const levels = { 3: 0, 2: 0, 1: 0 };
+  let reading = 0;
+  const shaped: { question: string; level: 1 | 2 | 3; how: string | null; cardId: number; byAi: boolean }[] = [];
   for (const d of decisions) {
     const p = (d.points ?? []).find((x) => x.id === d.pointId);
     if (!p) continue;
-    let inChosen = false;
-    let inAny = false;
-    (p.positions ?? []).forEach((pos, i) => {
-      const hit = (pos.cardIds ?? []).filter((id) => ids.has(id));
-      if (!hit.length) return;
-      inAny = true;
-      if (d.position === i) inChosen = true;
-      for (const id of hit) {
-        at(id).decisions++;
-        if (d.position === i) at(id).chosen++;
-      }
-    });
-    if (!inAny) continue;
-    if (inChosen) chosen++;
-    else weighed++;
-    shaped.push({ question: p.question ?? '', chosen: inChosen });
+    const hits: { cardId: number; level: 1 | 2 | 3; how: string | null }[] = [];
+    const ai = d.influence?.status === 'done';
+    if (ai) {
+      for (const f of d.influence!.influences ?? []) if (ids.has(f.cardId)) hits.push(f);
+    } else {
+      (p.positions ?? []).forEach((pos, i) => {
+        for (const id of pos.cardIds ?? []) if (ids.has(id)) hits.push({ cardId: id, level: d.position === i ? 3 : 2, how: null });
+      });
+      if (hits.length && d.influence?.status === 'pending') reading++;
+    }
+    if (!hits.length) continue;
+    const best = hits.reduce((a, b) => (b.level > a.level ? b : a));
+    levels[best.level]++;
+    for (const h of hits) {
+      const v = at(h.cardId);
+      v.decisions++;
+      v.weight += LEVEL_WEIGHT[h.level];
+      if (h.how && !v.how) v.how = h.how;
+    }
+    shaped.push({ question: p.question ?? '', level: best.level, how: best.how, cardId: best.cardId, byAi: ai });
   }
   const W = RIPPLE_WEIGHTS;
   const intoDecision = [...ring1.values()].filter(reachesDecision).length;
   const direct = ring1.size;
   const total = Math.round(
-    (direct - intoDecision) * W.direct + intoDecision * W.intoDecision + ring2.size * W.further + chosen * W.decisionChosen + weighed * W.decisionWeighed,
+    (direct - intoDecision) * W.direct +
+      intoDecision * W.intoDecision +
+      ring2.size * W.further +
+      levels[3] * W.decisive +
+      levels[2] * W.shaped +
+      levels[1] * W.informed,
   );
   const byId = new Map(mine.map((c) => [c.id, c]));
   const top = [...perCard.entries()]
@@ -237,18 +261,28 @@ export function ripples(mine: CardRow[], subjectId: number, edges: EdgeRow[], de
       layerId: byId.get(id)?.layerId ?? null,
       cited: v.direct.size,
       decisions: v.decisions,
-      score: v.direct.size * W.direct + v.chosen * W.decisionChosen + (v.decisions - v.chosen) * W.decisionWeighed,
+      how: v.how,
+      score: v.direct.size * W.direct + v.weight,
     }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || b.id - a.id)
     .slice(0, 3)
     .map(({ score: _s, ...x }) => x);
+  shaped.sort((a, b) => b.level - a.level);
   return {
     total,
     direct,
     intoDecision,
     further: ring2.size,
-    decisions: { chosen, weighed, shaped: shaped.slice(0, 5) },
+    decisions: {
+      count: shaped.length,
+      decisive: levels[3],
+      shaped: levels[2],
+      informed: levels[1],
+      /** Calls still being read by the AI (counted from positions for now). */
+      reading,
+      list: shaped.slice(0, 4),
+    },
     top,
     weights: W,
   };

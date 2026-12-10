@@ -11,6 +11,8 @@ import { Organization } from 'src/organization/organization.entity';
 import { Follow } from './follow.entity';
 import { FollowService } from './follow.service';
 import { ContributionService } from './contribution.service';
+import { DecisionInfluence } from './decision-influence.entity';
+import { DecisionInfluenceService } from './decision-influence.service';
 import { NotificationModule } from '../notification/notification.module';
 
 @Module({
@@ -24,9 +26,10 @@ import { NotificationModule } from '../notification/notification.module';
       Following,
       OrganizationMember,
       Organization,
+      DecisionInfluence,
     ]),
   ],
-  providers: [ProfileusersService, FollowService, ContributionService],
+  providers: [ProfileusersService, FollowService, ContributionService, DecisionInfluenceService],
   controllers: [ProfileusersController],
   exports: [ProfileusersService],
 })

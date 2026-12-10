@@ -4,20 +4,45 @@
 // counted as the viewer can see it (cardVisibleTo), so a profile never
 // reveals cards, spaces or decisions the viewer has no access to: two
 // people may see slightly different numbers on the same profile.
+//
+// Caching, in memory (each server keeps its own):
+//  - The org's @id citations are parsed once and kept until a card in the
+//    org is added, edited or deleted (its card signature changes). Who may
+//    see which citing card is still checked on every request.
+//  - A finished profile is kept for a few minutes per viewer, and dropped
+//    early when the org's cards or decisions change. Not kept while the AI
+//    is still reading one of the decisions, so the reading shows up soon.
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { cardVisibleTo } from '../common/visibility.sql';
 import { CardRow, DecisionRow, EdgeRow, persona, ripples, velocity } from './contribution';
+import { DecisionInfluenceService, DecisionRef } from './decision-influence.service';
 
 // "@412" in a card's title, description, text or hybrid body, the same rule
 // as the app (lib/blocks.ts): not inside a word or a URL path.
 const REF = `(?:^|[^A-Za-z0-9_/])@([0-9]{1,9})(?![0-9A-Za-z_])`;
 
+const PROFILE_TTL_MS = 5 * 60_000;
+const MAX_PROFILES = 1000;
+const MAX_ORGS = 200;
+
+type Contribution = {
+  persona: ReturnType<typeof persona>;
+  velocity: ReturnType<typeof velocity>;
+  ripples: ReturnType<typeof ripples>;
+};
+
 @Injectable()
 export class ContributionService {
-  constructor(private readonly db: DataSource) {}
+  private readonly edgeCache = new Map<number, { sig: string; edges: EdgeRow[] }>();
+  private readonly profileCache = new Map<string, { sig: string; at: number; value: Contribution }>();
 
-  async forProfile(orgId: number, viewer: string, subject: string) {
+  constructor(
+    private readonly db: DataSource,
+    private readonly influence: DecisionInfluenceService,
+  ) {}
+
+  async forProfile(orgId: number, viewer: string, subject: string): Promise<Contribution> {
     const people: { id: number; username: string }[] = await this.db.query(
       `SELECT u.id, u.username FROM profile_user u
        WHERE u.username = ANY($2::text[])
@@ -29,6 +54,12 @@ export class ContributionService {
     const them = people.find((p) => p.username === subject);
     if (!me || !them) throw new NotFoundException('That person is not in this workspace');
 
+    const [cardSig, decisionSig] = await Promise.all([this.cardSignature(orgId), this.decisionSignature(orgId)]);
+    const sig = `${cardSig}|${decisionSig}`;
+    const key = `${orgId}:${me.id}:${them.id}`;
+    const hit = this.profileCache.get(key);
+    if (hit && hit.sig === sig && Date.now() - hit.at < PROFILE_TTL_MS) return hit.value;
+
     const cards: CardRow[] = await this.db.query(
       `SELECT h.id, h.title, h."roleTypes"::text[] AS roles, h.phase::text AS phase,
               h."layerId", COALESCE(l.topic, l.title) AS space
@@ -36,44 +67,92 @@ export class ContributionService {
        WHERE h."organizationId" = $1 AND h."createdById" = $2 AND ${cardVisibleTo('h', '$3::int')}`,
       [orgId, them.id, me.id],
     );
-
+    const layers = [...new Set(cards.map((c) => c.layerId).filter((x): x is number => x != null))];
     const [edges, decisions, weeks] = await Promise.all([
-      cards.length ? this.citations(orgId, me.id) : Promise.resolve([] as EdgeRow[]),
-      this.decisions([...new Set(cards.map((c) => c.layerId).filter((x): x is number => x != null))]),
+      cards.length ? this.visibleCitations(orgId, me.id, cardSig) : Promise.resolve([] as EdgeRow[]),
+      this.decisions(orgId, layers),
       this.activity(orgId, them, me.id),
     ]);
 
-    return {
+    const value = {
       persona: persona(cards),
       velocity: velocity(weeks),
       ripples: ripples(cards, them.id, edges, decisions),
     };
+    if (!value.ripples.decisions.reading) {
+      this.profileCache.delete(key);
+      this.profileCache.set(key, { sig, at: Date.now(), value });
+      while (this.profileCache.size > MAX_PROFILES) this.profileCache.delete(this.profileCache.keys().next().value!);
+    }
+    return value;
   }
 
-  /** Every @id citation between cards the viewer can see in this org. */
-  private async citations(orgId: number, viewerId: number): Promise<EdgeRow[]> {
-    const rows = await this.db.query(
-      `SELECT DISTINCT c.id AS "fromId", c."createdById" AS "fromUser",
-              c."roleTypes"::text[] AS "fromRoles", c.phase::text AS "fromPhase",
-              (m[1])::int AS "toId"
-       FROM homefeed c
-       CROSS JOIN LATERAL regexp_matches(
-         concat_ws(' ', c.title, c.description, c.text, c.blocks::text), $3, 'g') AS m
-       WHERE c."organizationId" = $1 AND ${cardVisibleTo('c', '$2::int')}`,
-      [orgId, viewerId, REF],
+  /** Changes whenever a card in the org is added, edited or deleted. */
+  private async cardSignature(orgId: number) {
+    const [r] = await this.db.query(
+      `SELECT count(*)::int AS n,
+              max(GREATEST(h."createdAt"::timestamptz, COALESCE(h."editedAt", 'epoch'::timestamptz))) AS m
+       FROM homefeed h WHERE h."organizationId" = $1`,
+      [orgId],
     );
-    return rows.map((r: EdgeRow) => ({ ...r, fromId: Number(r.fromId), fromUser: Number(r.fromUser), toId: Number(r.toId) }));
+    return `${r?.n ?? 0}:${r?.m ? new Date(r.m).getTime() : 0}`;
   }
 
-  /** Calls made in the spaces their (visible) cards are in. */
-  private async decisions(layerIds: number[]): Promise<DecisionRow[]> {
+  /** Changes whenever a call is made, remade or reopened in the org. */
+  private async decisionSignature(orgId: number) {
+    const [r] = await this.db.query(
+      `SELECT count(*)::int AS n, max(d."decidedAt") AS m
+       FROM converge_decision d JOIN linked_card_layer l ON l.id = d."layerId"
+       WHERE l."organizationId" = $1`,
+      [orgId],
+    );
+    return `${r?.n ?? 0}:${r?.m ? new Date(r.m).getTime() : 0}`;
+  }
+
+  /** The org's citations the viewer can see: parsed once per card signature. */
+  private async visibleCitations(orgId: number, viewerId: number, sig: string): Promise<EdgeRow[]> {
+    let all = this.edgeCache.get(orgId);
+    if (!all || all.sig !== sig) {
+      const rows = await this.db.query(
+        `SELECT DISTINCT c.id AS "fromId", c."createdById" AS "fromUser",
+                c."roleTypes"::text[] AS "fromRoles", c.phase::text AS "fromPhase",
+                (m[1])::int AS "toId"
+         FROM homefeed c
+         CROSS JOIN LATERAL regexp_matches(
+           concat_ws(' ', c.title, c.description, c.text, c.blocks::text), $2, 'g') AS m
+         WHERE c."organizationId" = $1`,
+        [orgId, REF],
+      );
+      all = {
+        sig,
+        edges: rows.map((r: EdgeRow) => ({ ...r, fromId: Number(r.fromId), fromUser: Number(r.fromUser), toId: Number(r.toId) })),
+      };
+      this.edgeCache.delete(orgId);
+      this.edgeCache.set(orgId, all);
+      while (this.edgeCache.size > MAX_ORGS) this.edgeCache.delete(this.edgeCache.keys().next().value!);
+    }
+    if (!all.edges.length) return [];
+    const citing = [...new Set(all.edges.map((e) => e.fromId))];
+    const seen: { id: number }[] = await this.db.query(
+      `SELECT h.id FROM homefeed h
+       WHERE h.id = ANY($1::int[]) AND h."organizationId" = $2 AND ${cardVisibleTo('h', '$3::int')}`,
+      [citing, orgId, viewerId],
+    );
+    const ok = new Set(seen.map((r) => Number(r.id)));
+    return all.edges.filter((e) => ok.has(e.fromId));
+  }
+
+  /** Calls made in the spaces their (visible) cards are in, with the AI's reading of each. */
+  private async decisions(orgId: number, layerIds: number[]): Promise<DecisionRow[]> {
     if (!layerIds.length) return [];
-    return this.db.query(
-      `SELECT d."layerId", d."pointId", d.position, r.points
+    const rows: (DecisionRow & DecisionRef)[] = await this.db.query(
+      `SELECT d."layerId", d."pointId", d.position, d.reason, d."decidedBy", d."decidedAt", r.points
        FROM converge_decision d JOIN converge_reading r ON r."layerId" = d."layerId"
        WHERE d."layerId" = ANY($1::int[])`,
       [layerIds],
     );
+    const readings = await this.influence.readings(orgId, rows);
+    return rows.map((d) => ({ ...d, influence: readings.get(`${d.layerId}:${d.pointId}`) ?? null }));
   }
 
   /** Cards they made and comments they wrote, per week, for 12 weeks. */

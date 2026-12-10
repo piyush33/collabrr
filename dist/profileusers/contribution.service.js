@@ -14,10 +14,17 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("typeorm");
 const visibility_sql_1 = require("../common/visibility.sql");
 const contribution_1 = require("./contribution");
+const decision_influence_service_1 = require("./decision-influence.service");
 const REF = `(?:^|[^A-Za-z0-9_/])@([0-9]{1,9})(?![0-9A-Za-z_])`;
+const PROFILE_TTL_MS = 5 * 60_000;
+const MAX_PROFILES = 1000;
+const MAX_ORGS = 200;
 let ContributionService = class ContributionService {
-    constructor(db) {
+    constructor(db, influence) {
         this.db = db;
+        this.influence = influence;
+        this.edgeCache = new Map();
+        this.profileCache = new Map();
     }
     async forProfile(orgId, viewer, subject) {
         const people = await this.db.query(`SELECT u.id, u.username FROM profile_user u
@@ -28,37 +35,82 @@ let ContributionService = class ContributionService {
         const them = people.find((p) => p.username === subject);
         if (!me || !them)
             throw new common_1.NotFoundException('That person is not in this workspace');
+        const [cardSig, decisionSig] = await Promise.all([this.cardSignature(orgId), this.decisionSignature(orgId)]);
+        const sig = `${cardSig}|${decisionSig}`;
+        const key = `${orgId}:${me.id}:${them.id}`;
+        const hit = this.profileCache.get(key);
+        if (hit && hit.sig === sig && Date.now() - hit.at < PROFILE_TTL_MS)
+            return hit.value;
         const cards = await this.db.query(`SELECT h.id, h.title, h."roleTypes"::text[] AS roles, h.phase::text AS phase,
               h."layerId", COALESCE(l.topic, l.title) AS space
        FROM homefeed h LEFT JOIN linked_card_layer l ON l.id = h."layerId"
        WHERE h."organizationId" = $1 AND h."createdById" = $2 AND ${(0, visibility_sql_1.cardVisibleTo)('h', '$3::int')}`, [orgId, them.id, me.id]);
+        const layers = [...new Set(cards.map((c) => c.layerId).filter((x) => x != null))];
         const [edges, decisions, weeks] = await Promise.all([
-            cards.length ? this.citations(orgId, me.id) : Promise.resolve([]),
-            this.decisions([...new Set(cards.map((c) => c.layerId).filter((x) => x != null))]),
+            cards.length ? this.visibleCitations(orgId, me.id, cardSig) : Promise.resolve([]),
+            this.decisions(orgId, layers),
             this.activity(orgId, them, me.id),
         ]);
-        return {
+        const value = {
             persona: (0, contribution_1.persona)(cards),
             velocity: (0, contribution_1.velocity)(weeks),
             ripples: (0, contribution_1.ripples)(cards, them.id, edges, decisions),
         };
+        if (!value.ripples.decisions.reading) {
+            this.profileCache.delete(key);
+            this.profileCache.set(key, { sig, at: Date.now(), value });
+            while (this.profileCache.size > MAX_PROFILES)
+                this.profileCache.delete(this.profileCache.keys().next().value);
+        }
+        return value;
     }
-    async citations(orgId, viewerId) {
-        const rows = await this.db.query(`SELECT DISTINCT c.id AS "fromId", c."createdById" AS "fromUser",
-              c."roleTypes"::text[] AS "fromRoles", c.phase::text AS "fromPhase",
-              (m[1])::int AS "toId"
-       FROM homefeed c
-       CROSS JOIN LATERAL regexp_matches(
-         concat_ws(' ', c.title, c.description, c.text, c.blocks::text), $3, 'g') AS m
-       WHERE c."organizationId" = $1 AND ${(0, visibility_sql_1.cardVisibleTo)('c', '$2::int')}`, [orgId, viewerId, REF]);
-        return rows.map((r) => ({ ...r, fromId: Number(r.fromId), fromUser: Number(r.fromUser), toId: Number(r.toId) }));
+    async cardSignature(orgId) {
+        const [r] = await this.db.query(`SELECT count(*)::int AS n,
+              max(GREATEST(h."createdAt"::timestamptz, COALESCE(h."editedAt", 'epoch'::timestamptz))) AS m
+       FROM homefeed h WHERE h."organizationId" = $1`, [orgId]);
+        return `${r?.n ?? 0}:${r?.m ? new Date(r.m).getTime() : 0}`;
     }
-    async decisions(layerIds) {
+    async decisionSignature(orgId) {
+        const [r] = await this.db.query(`SELECT count(*)::int AS n, max(d."decidedAt") AS m
+       FROM converge_decision d JOIN linked_card_layer l ON l.id = d."layerId"
+       WHERE l."organizationId" = $1`, [orgId]);
+        return `${r?.n ?? 0}:${r?.m ? new Date(r.m).getTime() : 0}`;
+    }
+    async visibleCitations(orgId, viewerId, sig) {
+        let all = this.edgeCache.get(orgId);
+        if (!all || all.sig !== sig) {
+            const rows = await this.db.query(`SELECT DISTINCT c.id AS "fromId", c."createdById" AS "fromUser",
+                c."roleTypes"::text[] AS "fromRoles", c.phase::text AS "fromPhase",
+                (m[1])::int AS "toId"
+         FROM homefeed c
+         CROSS JOIN LATERAL regexp_matches(
+           concat_ws(' ', c.title, c.description, c.text, c.blocks::text), $2, 'g') AS m
+         WHERE c."organizationId" = $1`, [orgId, REF]);
+            all = {
+                sig,
+                edges: rows.map((r) => ({ ...r, fromId: Number(r.fromId), fromUser: Number(r.fromUser), toId: Number(r.toId) })),
+            };
+            this.edgeCache.delete(orgId);
+            this.edgeCache.set(orgId, all);
+            while (this.edgeCache.size > MAX_ORGS)
+                this.edgeCache.delete(this.edgeCache.keys().next().value);
+        }
+        if (!all.edges.length)
+            return [];
+        const citing = [...new Set(all.edges.map((e) => e.fromId))];
+        const seen = await this.db.query(`SELECT h.id FROM homefeed h
+       WHERE h.id = ANY($1::int[]) AND h."organizationId" = $2 AND ${(0, visibility_sql_1.cardVisibleTo)('h', '$3::int')}`, [citing, orgId, viewerId]);
+        const ok = new Set(seen.map((r) => Number(r.id)));
+        return all.edges.filter((e) => ok.has(e.fromId));
+    }
+    async decisions(orgId, layerIds) {
         if (!layerIds.length)
             return [];
-        return this.db.query(`SELECT d."layerId", d."pointId", d.position, r.points
+        const rows = await this.db.query(`SELECT d."layerId", d."pointId", d.position, d.reason, d."decidedBy", d."decidedAt", r.points
        FROM converge_decision d JOIN converge_reading r ON r."layerId" = d."layerId"
        WHERE d."layerId" = ANY($1::int[])`, [layerIds]);
+        const readings = await this.influence.readings(orgId, rows);
+        return rows.map((d) => ({ ...d, influence: readings.get(`${d.layerId}:${d.pointId}`) ?? null }));
     }
     async activity(orgId, them, viewerId) {
         const rows = await this.db.query(`SELECT floor(extract(epoch FROM (now() - x.at)) / 604800)::int AS wk, count(*)::int AS n
@@ -77,6 +129,7 @@ let ContributionService = class ContributionService {
 exports.ContributionService = ContributionService;
 exports.ContributionService = ContributionService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [typeorm_1.DataSource])
+    __metadata("design:paramtypes", [typeorm_1.DataSource,
+        decision_influence_service_1.DecisionInfluenceService])
 ], ContributionService);
 //# sourceMappingURL=contribution.service.js.map

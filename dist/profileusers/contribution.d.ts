@@ -64,13 +64,27 @@ export type DecisionRow = {
             cardIds?: number[];
         }[];
     }[] | null;
+    influence?: {
+        status: string;
+        influences: {
+            cardId: number;
+            level: 1 | 2 | 3;
+            how: string;
+        }[];
+    } | null;
 };
 export declare const RIPPLE_WEIGHTS: {
     direct: number;
     intoDecision: number;
     further: number;
-    decisionChosen: number;
-    decisionWeighed: number;
+    decisive: number;
+    shaped: number;
+    informed: number;
+};
+export declare const LEVEL_NAME: {
+    readonly 3: "decisive";
+    readonly 2: "shaped";
+    readonly 1: "informed";
 };
 export declare function ripples(mine: CardRow[], subjectId: number, edges: EdgeRow[], decisions: DecisionRow[]): {
     total: number;
@@ -78,11 +92,17 @@ export declare function ripples(mine: CardRow[], subjectId: number, edges: EdgeR
     intoDecision: number;
     further: number;
     decisions: {
-        chosen: number;
-        weighed: number;
-        shaped: {
+        count: number;
+        decisive: number;
+        shaped: number;
+        informed: number;
+        reading: number;
+        list: {
             question: string;
-            chosen: boolean;
+            level: 1 | 2 | 3;
+            how: string | null;
+            cardId: number;
+            byAi: boolean;
         }[];
     };
     top: {
@@ -92,12 +112,14 @@ export declare function ripples(mine: CardRow[], subjectId: number, edges: EdgeR
         layerId: number;
         cited: number;
         decisions: number;
+        how: string;
     }[];
     weights: {
         direct: number;
         intoDecision: number;
         further: number;
-        decisionChosen: number;
-        decisionWeighed: number;
+        decisive: number;
+        shaped: number;
+        informed: number;
     };
 };

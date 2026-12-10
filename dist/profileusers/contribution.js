@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RIPPLE_WEIGHTS = exports.PHASE_TOTAL = exports.ROLE_TOTAL = exports.PERSONAS = void 0;
+exports.LEVEL_NAME = exports.RIPPLE_WEIGHTS = exports.PHASE_TOTAL = exports.ROLE_TOTAL = exports.PERSONAS = void 0;
 exports.persona = persona;
 exports.velocity = velocity;
 exports.ripples = ripples;
@@ -126,7 +126,16 @@ function velocity(byWeekAgo) {
                     : 'steady';
     return { perWeek, trend, weeks, last4, total12: weeks.reduce((a, b) => a + b, 0) };
 }
-exports.RIPPLE_WEIGHTS = { direct: 1, intoDecision: 2, further: 0.5, decisionChosen: 3, decisionWeighed: 2 };
+exports.RIPPLE_WEIGHTS = {
+    direct: 1,
+    intoDecision: 2,
+    further: 0.5,
+    decisive: 3,
+    shaped: 2,
+    informed: 1,
+};
+const LEVEL_WEIGHT = { 3: exports.RIPPLE_WEIGHTS.decisive, 2: exports.RIPPLE_WEIGHTS.shaped, 1: exports.RIPPLE_WEIGHTS.informed };
+exports.LEVEL_NAME = { 3: 'decisive', 2: 'shaped', 1: 'informed' };
 const reachesDecision = (e) => e.fromPhase === 'decision' || (e.fromRoles ?? []).includes('decision-rationale');
 function ripples(mine, subjectId, edges, decisions) {
     const ids = new Set(mine.map((c) => c.id));
@@ -135,7 +144,7 @@ function ripples(mine, subjectId, edges, decisions) {
     const at = (id) => {
         let v = perCard.get(id);
         if (!v)
-            perCard.set(id, (v = { direct: new Set(), decisions: 0, chosen: 0 }));
+            perCard.set(id, (v = { direct: new Set(), decisions: 0, weight: 0, how: null }));
         return v;
     };
     for (const e of edges) {
@@ -151,40 +160,51 @@ function ripples(mine, subjectId, edges, decisions) {
             continue;
         ring2.add(e.fromId);
     }
-    let chosen = 0;
-    let weighed = 0;
+    const levels = { 3: 0, 2: 0, 1: 0 };
+    let reading = 0;
     const shaped = [];
     for (const d of decisions) {
         const p = (d.points ?? []).find((x) => x.id === d.pointId);
         if (!p)
             continue;
-        let inChosen = false;
-        let inAny = false;
-        (p.positions ?? []).forEach((pos, i) => {
-            const hit = (pos.cardIds ?? []).filter((id) => ids.has(id));
-            if (!hit.length)
-                return;
-            inAny = true;
-            if (d.position === i)
-                inChosen = true;
-            for (const id of hit) {
-                at(id).decisions++;
-                if (d.position === i)
-                    at(id).chosen++;
-            }
-        });
-        if (!inAny)
+        const hits = [];
+        const ai = d.influence?.status === 'done';
+        if (ai) {
+            for (const f of d.influence.influences ?? [])
+                if (ids.has(f.cardId))
+                    hits.push(f);
+        }
+        else {
+            (p.positions ?? []).forEach((pos, i) => {
+                for (const id of pos.cardIds ?? [])
+                    if (ids.has(id))
+                        hits.push({ cardId: id, level: d.position === i ? 3 : 2, how: null });
+            });
+            if (hits.length && d.influence?.status === 'pending')
+                reading++;
+        }
+        if (!hits.length)
             continue;
-        if (inChosen)
-            chosen++;
-        else
-            weighed++;
-        shaped.push({ question: p.question ?? '', chosen: inChosen });
+        const best = hits.reduce((a, b) => (b.level > a.level ? b : a));
+        levels[best.level]++;
+        for (const h of hits) {
+            const v = at(h.cardId);
+            v.decisions++;
+            v.weight += LEVEL_WEIGHT[h.level];
+            if (h.how && !v.how)
+                v.how = h.how;
+        }
+        shaped.push({ question: p.question ?? '', level: best.level, how: best.how, cardId: best.cardId, byAi: ai });
     }
     const W = exports.RIPPLE_WEIGHTS;
     const intoDecision = [...ring1.values()].filter(reachesDecision).length;
     const direct = ring1.size;
-    const total = Math.round((direct - intoDecision) * W.direct + intoDecision * W.intoDecision + ring2.size * W.further + chosen * W.decisionChosen + weighed * W.decisionWeighed);
+    const total = Math.round((direct - intoDecision) * W.direct +
+        intoDecision * W.intoDecision +
+        ring2.size * W.further +
+        levels[3] * W.decisive +
+        levels[2] * W.shaped +
+        levels[1] * W.informed);
     const byId = new Map(mine.map((c) => [c.id, c]));
     const top = [...perCard.entries()]
         .map(([id, v]) => ({
@@ -194,18 +214,27 @@ function ripples(mine, subjectId, edges, decisions) {
         layerId: byId.get(id)?.layerId ?? null,
         cited: v.direct.size,
         decisions: v.decisions,
-        score: v.direct.size * W.direct + v.chosen * W.decisionChosen + (v.decisions - v.chosen) * W.decisionWeighed,
+        how: v.how,
+        score: v.direct.size * W.direct + v.weight,
     }))
         .filter((x) => x.score > 0)
         .sort((a, b) => b.score - a.score || b.id - a.id)
         .slice(0, 3)
         .map(({ score: _s, ...x }) => x);
+    shaped.sort((a, b) => b.level - a.level);
     return {
         total,
         direct,
         intoDecision,
         further: ring2.size,
-        decisions: { chosen, weighed, shaped: shaped.slice(0, 5) },
+        decisions: {
+            count: shaped.length,
+            decisive: levels[3],
+            shaped: levels[2],
+            informed: levels[1],
+            reading,
+            list: shaped.slice(0, 4),
+        },
         top,
         weights: W,
     };
