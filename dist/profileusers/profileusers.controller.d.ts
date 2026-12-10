@@ -7,6 +7,7 @@ export declare class ProfileusersController {
     private readonly follows;
     private readonly contribution;
     constructor(usersService: ProfileusersService, follows: FollowService, contribution: ContributionService);
+    personas(orgId: number, u: string | string[] | undefined, req: any): Promise<Record<string, import("./contribution.service").CardPersona>>;
     findOne(orgId: number, username: string, req: any): Promise<{
         posts: number;
         likesReceived: number;
