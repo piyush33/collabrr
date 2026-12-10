@@ -9,6 +9,7 @@ import {
   Delete,
   Patch,
   ParseIntPipe,
+  Query,
   Req,
   ForbiddenException,
   UnauthorizedException,
@@ -29,6 +30,20 @@ export class ProfileusersController {
     private readonly follows: FollowService,
     private readonly contribution: ContributionService,
   ) {}
+
+  /**
+   * Personas and thinking shapes for several members at once (?u=a,b,c), for
+   * the author line on cards. Declared before :username so it isn't one.
+   */
+  @Get('personas')
+  personas(
+    @Param('orgId', ParseIntPipe) orgId: number,
+    @Query('u') u: string | string[] | undefined,
+    @Req() req: any,
+  ) {
+    const list = (Array.isArray(u) ? u.join(',') : (u ?? '')).split(',');
+    return this.contribution.personas(orgId, req.user.username, list);
+  }
 
   /** A member's public profile, with follow counts and how they relate to you. */
   @Get(':username')
