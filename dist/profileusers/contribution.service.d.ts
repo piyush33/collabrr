@@ -13,11 +13,14 @@ export declare class ContributionService {
     private readonly edgeCache;
     private readonly profileCache;
     private readonly personaCache;
+    private readonly orgCache;
     constructor(db: DataSource, influence: DecisionInfluenceService);
     forProfile(orgId: number, viewer: string, subject: string): Promise<Contribution>;
     personas(orgId: number, viewer: string, usernames: string[]): Promise<Record<string, CardPersona>>;
     private cardSignature;
     private decisionSignature;
+    private orgStanding;
+    private allCitations;
     private visibleCitations;
     private decisions;
     private activity;
