@@ -140,8 +140,7 @@ let ProfileFeedService = class ProfileFeedService {
     }
     async findAllByFeedType(orgId, subjectUsername, feedType, viewerUsername, page) {
         this.assertValidFeedType(feedType);
-        if ((feedType === 'liked' || feedType === 'saved') &&
-            subjectUsername !== viewerUsername)
+        if (feedType === 'saved' && subjectUsername !== viewerUsername)
             return [];
         const subject = await this.getUser(subjectUsername);
         const viewer = await this.getUser(viewerUsername);

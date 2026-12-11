@@ -171,12 +171,9 @@ export class ProfileFeedService {
     page?: { limit?: number; offset?: number },
   ): Promise<ProfileFeedItemDto[]> {
     this.assertValidFeedType(feedType);
-    // What someone liked or saved is theirs alone.
-    if (
-      (feedType === 'liked' || feedType === 'saved') &&
-      subjectUsername !== viewerUsername
-    )
-      return [];
+    // What someone saved is theirs alone. What they liked is shown to others
+    // in the org (only cards the viewer can see, filtered below).
+    if (feedType === 'saved' && subjectUsername !== viewerUsername) return [];
     const subject = await this.getUser(subjectUsername);
     const viewer = await this.getUser(viewerUsername);
     await this.assertOrgExists(orgId);
