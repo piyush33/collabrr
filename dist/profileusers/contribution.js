@@ -4,6 +4,8 @@ exports.LEVEL_NAME = exports.RIPPLE_WEIGHTS = exports.PHASE_TOTAL = exports.ROLE
 exports.persona = persona;
 exports.velocity = velocity;
 exports.ripples = ripples;
+exports.orgRipples = orgRipples;
+exports.standing = standing;
 exports.PERSONAS = {
     explorer: {
         name: 'Explorer',
@@ -230,6 +232,60 @@ function ripples(mine, subjectId, edges, decisions) {
         },
         top,
         weights: W,
+    };
+}
+function orgRipples(cards, edges, decisions) {
+    const byId = new Map(cards.map((c) => [c.id, c]));
+    const totals = new Map();
+    const add = (author, n) => totals.set(author, (totals.get(author) ?? 0) + n);
+    const counted = new Set();
+    for (const e of edges) {
+        const to = byId.get(e.toId);
+        if (!to || !byId.has(e.fromId) || e.fromId === e.toId || e.fromUser === to.author)
+            continue;
+        const k = `${e.fromId}>${e.toId}`;
+        if (counted.has(k))
+            continue;
+        counted.add(k);
+        add(to.author, exports.RIPPLE_WEIGHTS[reach(to, e)]);
+    }
+    for (const d of decisions) {
+        const best = new Map();
+        for (const f of d.influences) {
+            const c = byId.get(f.cardId);
+            if (c && f.level > (best.get(c.author) ?? 0))
+                best.set(c.author, f.level);
+        }
+        for (const [author, level] of best)
+            add(author, LEVEL_WEIGHT[level]);
+    }
+    return totals;
+}
+const MIN_FOR_STANDING = 3;
+function standing(totals, contributors, subjectId) {
+    const n = contributors.size;
+    const mine = totals.get(subjectId) ?? 0;
+    if (n < MIN_FOR_STANDING || mine <= 0 || !contributors.has(subjectId))
+        return null;
+    let above = 0;
+    let below = 0;
+    for (const id of contributors) {
+        const v = totals.get(id) ?? 0;
+        if (id === subjectId)
+            continue;
+        if (v > mine)
+            above++;
+        else if (v < mine)
+            below++;
+    }
+    const rank = above + 1;
+    const label = rank === 1 ? 'top-1' : rank <= Math.ceil(n * 0.1) ? 'top-10' : rank <= Math.ceil(n * 0.25) ? 'top-25' : rank <= Math.ceil(n * 0.5) ? 'top-50' : null;
+    if (!label)
+        return null;
+    return {
+        label,
+        moreThan: Math.round((below / (n - 1)) * 100),
+        contributors: n,
     };
 }
 //# sourceMappingURL=contribution.js.map

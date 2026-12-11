@@ -130,3 +130,16 @@ export declare function ripples(mine: CardRow[], subjectId: number, edges: EdgeR
         informed: number;
     };
 };
+export declare function orgRipples(cards: (CardRow & {
+    author: number;
+})[], edges: EdgeRow[], decisions: {
+    influences: {
+        cardId: number;
+        level: 1 | 2 | 3;
+    }[];
+}[]): Map<number, number>;
+export declare function standing(totals: Map<number, number>, contributors: Set<number>, subjectId: number): {
+    label: string;
+    moreThan: number;
+    contributors: number;
+};

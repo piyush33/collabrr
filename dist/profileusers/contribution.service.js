@@ -27,6 +27,7 @@ let ContributionService = class ContributionService {
         this.edgeCache = new Map();
         this.profileCache = new Map();
         this.personaCache = new Map();
+        this.orgCache = new Map();
     }
     async forProfile(orgId, viewer, subject) {
         const people = await this.db.query(`SELECT u.id, u.username FROM profile_user u
@@ -59,6 +60,8 @@ let ContributionService = class ContributionService {
             ripples: (0, contribution_1.ripples)(cards, them.id, edges, decisions.rows),
         };
         value.ripples.decisions.reading += decisions.cardsReading;
+        const org = await this.orgStanding(orgId, me.id, sig, cardSig);
+        value.ripples.standing = (0, contribution_1.standing)(org.totals, org.contributors, them.id);
         if (!value.ripples.decisions.reading) {
             this.profileCache.delete(key);
             this.profileCache.set(key, { sig, at: Date.now(), value });
@@ -118,7 +121,55 @@ let ContributionService = class ContributionService {
        WHERE l."organizationId" = $1`, [orgId]);
         return `${r?.n ?? 0}:${r?.m ? new Date(r.m).getTime() : 0}`;
     }
-    async visibleCitations(orgId, viewerId, sig) {
+    async orgStanding(orgId, viewerId, sig, cardSig) {
+        const key = `${orgId}:${viewerId}`;
+        const hit = this.orgCache.get(key);
+        if (hit && hit.sig === sig && Date.now() - hit.at < PROFILE_TTL_MS)
+            return hit;
+        const [cards, edges, readings] = await Promise.all([
+            this.db.query(`SELECT h.id, h."createdById" AS author, h."layerId", h.phase::text AS phase, NULL AS title, NULL AS roles, NULL AS space
+         FROM homefeed h WHERE h."organizationId" = $1 AND h."createdById" IS NOT NULL AND ${(0, visibility_sql_1.cardVisibleTo)('h', '$2::int')}`, [orgId, viewerId]),
+            this.allCitations(orgId, cardSig),
+            this.db.query(`SELECT di."pointId", di.influences FROM decision_influence di
+         JOIN linked_card_layer l ON l.id = di."layerId"
+         WHERE l."organizationId" = $1 AND di.status = 'done'
+           AND (di."pointId" = 'cards' OR EXISTS (
+             SELECT 1 FROM converge_decision d WHERE d."layerId" = di."layerId" AND d."pointId" = di."pointId"))`, [orgId]),
+        ]);
+        const rows = cards.map((c) => ({ ...c, id: Number(c.id), author: Number(c.author), layerId: c.layerId == null ? null : Number(c.layerId) }));
+        const visible = new Set(rows.map((c) => c.id));
+        const decisions = [];
+        for (const r of readings) {
+            if (r.pointId !== 'cards') {
+                decisions.push({ influences: r.influences ?? [] });
+                continue;
+            }
+            const groups = new Map();
+            for (const f of r.influences ?? []) {
+                const k = [...(f.decisionIds ?? [])].sort((a, b) => a - b).join(',');
+                groups.set(k, [...(groups.get(k) ?? []), f]);
+            }
+            for (const fs of groups.values())
+                if ((fs[0].decisionIds ?? []).some((id) => visible.has(id)))
+                    decisions.push({ influences: fs });
+        }
+        const value = {
+            sig,
+            at: Date.now(),
+            totals: (0, contribution_1.orgRipples)(rows, edges, decisions),
+            contributors: new Set(rows.map((c) => c.author)),
+        };
+        this.orgCache.delete(key);
+        this.orgCache.set(key, value);
+        while (this.orgCache.size > MAX_PROFILES)
+            this.orgCache.delete(this.orgCache.keys().next().value);
+        return value;
+    }
+    async allCitations(orgId, sig) {
+        await this.visibleCitations(orgId, 0, sig, true);
+        return this.edgeCache.get(orgId)?.edges ?? [];
+    }
+    async visibleCitations(orgId, viewerId, sig, parseOnly = false) {
         let all = this.edgeCache.get(orgId);
         if (!all || all.sig !== sig) {
             const rows = await this.db.query(`SELECT DISTINCT c.id AS "fromId", c."createdById" AS "fromUser",
@@ -143,7 +194,7 @@ let ContributionService = class ContributionService {
             while (this.edgeCache.size > MAX_ORGS)
                 this.edgeCache.delete(this.edgeCache.keys().next().value);
         }
-        if (!all.edges.length)
+        if (parseOnly || !all.edges.length)
             return [];
         const citing = [...new Set(all.edges.map((e) => e.fromId))];
         const seen = await this.db.query(`SELECT h.id FROM homefeed h

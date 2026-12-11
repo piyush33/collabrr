@@ -15,7 +15,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { cardVisibleTo } from '../common/visibility.sql';
-import { CardRow, DecisionRow, EdgeRow, persona, ripples, velocity } from './contribution';
+import { CardRow, DecisionRow, EdgeRow, orgRipples, persona, ripples, standing, velocity } from './contribution';
 import { DecisionInfluenceService, DecisionRef } from './decision-influence.service';
 
 // "@412" in a card's title, description, text or hybrid body, the same rule
@@ -42,6 +42,7 @@ export class ContributionService {
   private readonly edgeCache = new Map<number, { sig: string; edges: EdgeRow[] }>();
   private readonly profileCache = new Map<string, { sig: string; at: number; value: Contribution }>();
   private readonly personaCache = new Map<string, { sig: string; at: number; value: CardPersona }>();
+  private readonly orgCache = new Map<string, { sig: string; at: number; totals: Map<number, number>; contributors: Set<number> }>();
 
   constructor(
     private readonly db: DataSource,
@@ -87,6 +88,13 @@ export class ContributionService {
     };
     // Spaces whose decision cards the AI is still reading.
     value.ripples.decisions.reading += decisions.cardsReading;
+    // How their ripples compare in the org: only ever a compliment.
+    const org = await this.orgStanding(orgId, me.id, sig, cardSig);
+    (value.ripples as typeof value.ripples & { standing?: ReturnType<typeof standing> }).standing = standing(
+      org.totals,
+      org.contributors,
+      them.id,
+    );
     if (!value.ripples.decisions.reading) {
       this.profileCache.delete(key);
       this.profileCache.set(key, { sig, at: Date.now(), value });
@@ -163,8 +171,68 @@ export class ContributionService {
     return `${r?.n ?? 0}:${r?.m ? new Date(r.m).getTime() : 0}`;
   }
 
+  /**
+   * Everyone's ripples in the org as the viewer can see them, and who has
+   * posted, for the comparison chip. Kept per viewer until a card or a
+   * decision in the org changes (or 5 minutes, which picks up new readings).
+   */
+  private async orgStanding(orgId: number, viewerId: number, sig: string, cardSig: string) {
+    const key = `${orgId}:${viewerId}`;
+    const hit = this.orgCache.get(key);
+    if (hit && hit.sig === sig && Date.now() - hit.at < PROFILE_TTL_MS) return hit;
+    const [cards, edges, readings] = await Promise.all([
+      this.db.query(
+        `SELECT h.id, h."createdById" AS author, h."layerId", h.phase::text AS phase, NULL AS title, NULL AS roles, NULL AS space
+         FROM homefeed h WHERE h."organizationId" = $1 AND h."createdById" IS NOT NULL AND ${cardVisibleTo('h', '$2::int')}`,
+        [orgId, viewerId],
+      ) as Promise<(CardRow & { author: number })[]>,
+      this.allCitations(orgId, cardSig),
+      this.db.query(
+        `SELECT di."pointId", di.influences FROM decision_influence di
+         JOIN linked_card_layer l ON l.id = di."layerId"
+         WHERE l."organizationId" = $1 AND di.status = 'done'
+           AND (di."pointId" = 'cards' OR EXISTS (
+             SELECT 1 FROM converge_decision d WHERE d."layerId" = di."layerId" AND d."pointId" = di."pointId"))`,
+        [orgId],
+      ) as Promise<{ pointId: string; influences: { cardId: number; level: 1 | 2 | 3; decisionIds?: number[] }[] }[]>,
+    ]);
+    const rows = cards.map((c) => ({ ...c, id: Number(c.id), author: Number(c.author), layerId: c.layerId == null ? null : Number(c.layerId) }));
+    const visible = new Set(rows.map((c) => c.id));
+    // One decision per Converge call, and per group of decision cards the
+    // viewer can see one of.
+    const decisions: { influences: { cardId: number; level: 1 | 2 | 3 }[] }[] = [];
+    for (const r of readings) {
+      if (r.pointId !== 'cards') {
+        decisions.push({ influences: r.influences ?? [] });
+        continue;
+      }
+      const groups = new Map<string, typeof r.influences>();
+      for (const f of r.influences ?? []) {
+        const k = [...(f.decisionIds ?? [])].sort((a, b) => a - b).join(',');
+        groups.set(k, [...(groups.get(k) ?? []), f]);
+      }
+      for (const fs of groups.values()) if ((fs[0].decisionIds ?? []).some((id) => visible.has(id))) decisions.push({ influences: fs });
+    }
+    const value = {
+      sig,
+      at: Date.now(),
+      totals: orgRipples(rows, edges, decisions),
+      contributors: new Set(rows.map((c) => c.author)),
+    };
+    this.orgCache.delete(key);
+    this.orgCache.set(key, value);
+    while (this.orgCache.size > MAX_PROFILES) this.orgCache.delete(this.orgCache.keys().next().value!);
+    return value;
+  }
+
+  /** All of the org's @id citations, parsed once per card signature. */
+  private async allCitations(orgId: number, sig: string): Promise<EdgeRow[]> {
+    await this.visibleCitations(orgId, 0, sig, true);
+    return this.edgeCache.get(orgId)?.edges ?? [];
+  }
+
   /** The org's citations the viewer can see: parsed once per card signature. */
-  private async visibleCitations(orgId: number, viewerId: number, sig: string): Promise<EdgeRow[]> {
+  private async visibleCitations(orgId: number, viewerId: number, sig: string, parseOnly = false): Promise<EdgeRow[]> {
     let all = this.edgeCache.get(orgId);
     if (!all || all.sig !== sig) {
       const rows = await this.db.query(
@@ -191,7 +259,7 @@ export class ContributionService {
       this.edgeCache.set(orgId, all);
       while (this.edgeCache.size > MAX_ORGS) this.edgeCache.delete(this.edgeCache.keys().next().value!);
     }
-    if (!all.edges.length) return [];
+    if (parseOnly || !all.edges.length) return [];
     const citing = [...new Set(all.edges.map((e) => e.fromId))];
     const seen: { id: number }[] = await this.db.query(
       `SELECT h.id FROM homefeed h

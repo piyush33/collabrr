@@ -291,3 +291,68 @@ export function ripples(mine: CardRow[], subjectId: number, edges: EdgeRow[], de
     weights: W,
   };
 }
+
+/**
+ * Everyone's ripples in the org, scored the same way as a profile, for the
+ * "how this compares" chip. Only settled inputs count: citations, and
+ * decisions the AI has finished reading (no stand-ins for pending ones), so
+ * the comparison is stable and fair. Cards are the ones the viewer can see.
+ */
+export function orgRipples(
+  cards: (CardRow & { author: number })[],
+  edges: EdgeRow[],
+  decisions: { influences: { cardId: number; level: 1 | 2 | 3 }[] }[],
+): Map<number, number> {
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const totals = new Map<number, number>();
+  const add = (author: number, n: number) => totals.set(author, (totals.get(author) ?? 0) + n);
+  const counted = new Set<string>();
+  for (const e of edges) {
+    const to = byId.get(e.toId);
+    if (!to || !byId.has(e.fromId) || e.fromId === e.toId || e.fromUser === to.author) continue;
+    const k = `${e.fromId}>${e.toId}`;
+    if (counted.has(k)) continue;
+    counted.add(k);
+    add(to.author, RIPPLE_WEIGHTS[reach(to, e)]);
+  }
+  for (const d of decisions) {
+    const best = new Map<number, 1 | 2 | 3>();
+    for (const f of d.influences) {
+      const c = byId.get(f.cardId);
+      if (c && f.level > (best.get(c.author) ?? 0)) best.set(c.author, f.level);
+    }
+    for (const [author, level] of best) add(author, LEVEL_WEIGHT[level]);
+  }
+  return totals;
+}
+
+/** Below this many people who've posted, a comparison says nothing. */
+const MIN_FOR_STANDING = 3;
+
+/**
+ * Where someone's ripples stand among the people who've posted in the org.
+ * Only ever appreciative: a label for the top half and above, nothing
+ * otherwise, and nothing at all for no ripples or a tiny workspace.
+ */
+export function standing(totals: Map<number, number>, contributors: Set<number>, subjectId: number) {
+  const n = contributors.size;
+  const mine = totals.get(subjectId) ?? 0;
+  if (n < MIN_FOR_STANDING || mine <= 0 || !contributors.has(subjectId)) return null;
+  let above = 0;
+  let below = 0;
+  for (const id of contributors) {
+    const v = totals.get(id) ?? 0;
+    if (id === subjectId) continue;
+    if (v > mine) above++;
+    else if (v < mine) below++;
+  }
+  const rank = above + 1;
+  const label = rank === 1 ? 'top-1' : rank <= Math.ceil(n * 0.1) ? 'top-10' : rank <= Math.ceil(n * 0.25) ? 'top-25' : rank <= Math.ceil(n * 0.5) ? 'top-50' : null;
+  if (!label) return null;
+  return {
+    label,
+    /** Share of the other people who've posted that they have more ripples than. */
+    moreThan: Math.round((below / (n - 1)) * 100),
+    contributors: n,
+  };
+}
